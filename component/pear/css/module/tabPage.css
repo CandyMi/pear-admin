@@ -51,25 +51,24 @@
 	font-size: 13.5px;
 }
 
+.pear-tab-page .layui-nav-more,
+.pear-tab-page .layui-tab-title:after,
+.pear-tab-page .layui-tab-control .layui-tab-tool,
+.pear-tab-page .layui-tab-control .layui-tab-prev,
+.pear-tab-page .layui-tab-control .layui-tab-next,
+.pear-tab-page > .layui-tab-title .disable-close+.layui-tab-close,
+.pear-tab-page > .layui-tab-title .layui-this:after,
 .pear-tab-page > .layui-tab-title .layui-tab-bar {
-	display: none;
-}
-
-.pear-tab-page .layui-nav-more {
-	display: none;
-}
-
-.pear-tab-page > .layui-tab-title .layui-this:after {
 	display: none;
 }
 
 .pear-tab-page > .layui-tab-title .pear-tab-page-active {
 	display: inline-block;
 	background-color: lightgray;
-	width: 8px;
-	height: 8px;
 	border-radius: 30px;
 	margin-right: 12px;
+	height: 8px;
+	width: 8px;
 }
 
 .pear-tab-page > .layui-tab-title .layui-this .pear-tab-page-active {
@@ -80,10 +79,6 @@
 	background-color: white;
 	line-height: 19px;
 	color: gray;
-}
-
-.pear-tab-page > .layui-tab-title .disable-close+.layui-tab-close {
-	display: none;
 }
 
 .pear-tab-page > .layui-tab-title .able-close+.layui-tab-close {
@@ -119,12 +114,6 @@
 .pear-tab-page .layui-tab-tool {
 	right: 0px;
 	border-left: 1px solid whitesmoke;
-}
-
-.pear-tab-page .layui-tab-control .layui-tab-tool,
-.pear-tab-page .layui-tab-control .layui-tab-prev,
-.pear-tab-page .layui-tab-control .layui-tab-next {
-	display: none;
 }
 
 .pear-tab-page.layui-tab-roll .layui-tab-control .layui-tab-prev,
