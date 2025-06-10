@@ -10,7 +10,7 @@
     开 箱 即 用 的 前 后 端 解 决 方 案
   </h4> 
 
-  [预 览](http://layui.pearadmin.com)   |   [官 网](http://www.pearadmin.com/)  |   [文档](http://www.pearadmin.com/doc)
+  [预 览](http://39.98.50.142:8787) 
 
 </div>
 
