@@ -660,9 +660,8 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 				title: false,
 				shade: 0.1,
 				closeBtn: 0,
-				shadeClose: false,
-				anim: -1,
-				skin: 'layer-anim-right',
+                shadeClose: true,
+				anim: 'slideLeft',
 				move: false,
 				content: menuHtml + headHtml + buildColorHtml() + moreHtml,
 				success: function (layero, index) {
@@ -687,15 +686,6 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 						$("*[data-select-header]").removeClass("layui-this");
 						$("[data-select-header='" + header + "']").addClass("layui-this");
 					}
-
-					$('#layui-layer-shade' + index).click(function () {
-						var $layero = $('#layui-layer' + index);
-						$layero.animate({
-							left: $layero.offset().left + $layero.width()
-						}, 200, function () {
-							layer.close(index);
-						});
-					})
 
 					form.on('switch(control)', function (data) {
 						localStorage.setItem("control", this.checked);
