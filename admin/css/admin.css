@@ -366,42 +366,6 @@ body,
 	}
 }
 
-@-webkit-keyframes am-horizontal-roll_show {
-	0% {
-		opacity: 1;
-		-webkit-transform: translateX(2000px);
-		transform: translateX(2000px)
-	}
-
-	100% {
-		opacity: 1;
-		-webkit-transform: translateX(0);
-		transform: translateX(0)
-	}
-}
-
-@keyframes am-horizontal-roll_show {
-	0% {
-		opacity: 1;
-		-webkit-transform: translateX(800px);
-		-ms-transform: translateX(800px);
-		transform: translateX(800px)
-	}
-
-	100% {
-		opacity: 1;
-		-webkit-transform: translateX(0);
-		-ms-transform: translateX(0);
-		transform: translateX(0)
-	}
-}
-
-.layer-anim-right {
-	-webkit-animation: am-horizontal-roll_show .5s ease-out;
-	animation: am-horizontal-roll_show .5s ease-out;
-
-}
-
 /** 侧边主题 (亮) */
 .light-theme.layui-side {
 	box-shadow: 2px 0 8px 0 rgba(29, 35, 41, .05) !important;
