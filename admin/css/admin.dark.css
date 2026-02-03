@@ -234,17 +234,19 @@
 .pear-admin-dark .layui-table td, 
 .pear-admin-dark .layui-table th,
 .pear-admin-dark .layui-table-view,
+.pear-admin-dark .layui-table-mend,
 .pear-admin-dark .layui-table-page,
 .pear-admin-dark .layui-table-tool,
-.pear-admin-dark .layui-table-total,
+.pear-admin-dark .layui-form-checkbox[lay-skin=primary]:not(.layui-form-checked)>i,
 .pear-admin-dark .layui-table-grid-down,
 .pear-admin-dark .layui-table-fixed-r,
-.pear-admin-dark .layui-form-checkbox[lay-skin=primary]:not(.layui-form-checked)>i,
+.pear-admin-dark .layui-table-total,
 .pear-admin-dark .layui-table-header {
     border-color: rgba(0, 0, 0, .40) !important;
 }
 
 
+.pear-admin-dark .layui-table-mend,
 .pear-admin-dark .layui-table-grid-down,
 .pear-admin-dark .layui-form-checkbox[lay-skin=primary]:not(.layui-form-checked)>i,
 .pear-admin-dark .layui-border-box::after{
@@ -322,6 +324,11 @@
 
 .pear-admin-dark .message-board li {
     border-bottom: 1px solid rgba(0, 0, 0, .40) !important;
+}
+
+.pear-admin-dark .message-board-reply {
+    border: 1px solid white;
+    color: white !important;
 }
 
 /** analysis */
