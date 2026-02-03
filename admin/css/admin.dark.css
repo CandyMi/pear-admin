@@ -222,6 +222,11 @@
     background-color: transparent;
 }
 
+.pear-admin-dark  .layui-table-hover,
+.pear-admin-dark  .layui-table-checked {
+    background-color: #0c0c0c;
+}
+
 .pear-admin-dark .layui-table tr:hover {
     background-color: #141414 !important;
 }
@@ -231,8 +236,19 @@
 .pear-admin-dark .layui-table-view,
 .pear-admin-dark .layui-table-page,
 .pear-admin-dark .layui-table-tool,
+.pear-admin-dark .layui-table-total,
+.pear-admin-dark .layui-table-grid-down,
+.pear-admin-dark .layui-table-fixed-r,
+.pear-admin-dark .layui-form-checkbox[lay-skin=primary]:not(.layui-form-checked)>i,
 .pear-admin-dark .layui-table-header {
     border-color: rgba(0, 0, 0, .40) !important;
+}
+
+
+.pear-admin-dark .layui-table-grid-down,
+.pear-admin-dark .layui-form-checkbox[lay-skin=primary]:not(.layui-form-checked)>i,
+.pear-admin-dark .layui-border-box::after{
+    background-color: rgba(0, 0, 0, .40) !important;
 }
 
 .pear-admin-dark .layui-table-tool-self > div {
