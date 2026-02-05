@@ -4,7 +4,7 @@
 <br/>
 
   <h1 align="center">
-    Pear Admin Layui
+    Pear Admin
   </h1>
   <h4 align="center">
     开 箱 即 用 的 前 后 端 解 决 方 案
@@ -16,7 +16,7 @@
 
 <p align="center">
     <a href="#">
-        <img src="https://img.shields.io/badge/Pear Admin Layui-3.9.0+-green.svg" alt="Pear Admin Layui Version">
+        <img src="https://img.shields.io/badge/Pear Admin-4.0.0-green.svg" alt="Pear Admin Version">
     </a>
     <a href="#">
         <img src="https://img.shields.io/badge/JQuery-2.0+-green.svg" alt="Jquery Version">
@@ -67,7 +67,7 @@ i18n: 集成 translate.js 提供 i18n 国际化功能的版本。
 ### 项目结构
 
 ```
-Pear Admin Layui
+Pear Admin
 │
 ├─admin 资源
 │    │
@@ -128,9 +128,9 @@ Pear Admin Layui
 
 <p style="padding:10px;"  width="90%">
 
-1. 欢迎提交 [pull request](https://gitee.com/pear-admin/Pear-Admin-Layui/pulls)，注意对应提交对应 `main` 分支
+1. 欢迎提交 [pull request](https://gitee.com/lunarlanding/pear-admin/pulls)，注意对应提交对应 `main` 分支
 
-2. 欢迎提交 [issue](https://gitee.com/pear-admin/Pear-Admin-Layui/issues)，请写清楚遇到问题的原因、开发环境、复显步骤。
+2. 欢迎提交 [issue](https://gitee.com/lunarlanding/pear-admin/issues)，请写清楚遇到问题的原因、开发环境、复显步骤。
 
 </p>
 
