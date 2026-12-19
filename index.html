@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html>
 	<head>
-		<title>Pear Admin 4.0</title>
+		<title>Lula Admin 4.0</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-		<link rel="stylesheet" href="./component/pear/css/pear.css" />
+		<link rel="stylesheet" href="./component/pear/css/pear.css?v=4.0" />
 		<link rel="stylesheet" href="./admin/css/variables.css" />
 		<link rel="stylesheet" href="./admin/css/reset.css" />
 		<link rel="stylesheet" href="./admin/css/admin.css" />
@@ -82,31 +82,66 @@
 			<a href="#" class="layui-icon layui-icon-shrink-right"></a>
 		</div>
 		<!-- 依 赖 脚 本 -->
-		<script src="./component/layui/layui.js"></script>
-		<script src="./component/pear/pear.js"></script>
+		<script src="./component/layui/layui.js?v=2.13.9"></script>
+		<script src="./component/pear/pear.js?v=4.0"></script>
 		<!-- 框 架 初 始 化 -->
 		<script>
-			layui.use(['admin','jquery','popup'], function() {
+			layui.use(['admin', 'jquery', 'popup', 'auth', 'yaml'], function() {
 				var admin = layui.admin;
 				var popup = layui.popup;
+				var auth = layui.auth;
+				var yaml = layui.yaml;
 				var $ = layui.jquery;
-				
-				// yml | json | api
-				admin.setConfigurationPath("config/pear.config.yml");
-				
+
+				// 读取接口前缀配置 (api.base), 缺省/空保持同源 /api/admin
+				var pageConfig = yaml.load("config/pear.config.yml") || {};
+				auth.setApiBase(pageConfig.api && pageConfig.api.base);
+
+				// 页面配置 + 当前用户可见菜单 (RBAC)
+				admin.setConfigurationProvider(function () {
+					return Promise.all([auth.me(), auth.menu()]).then(function (result) {
+						var user = result[0].user || {};
+						var menus = result[1] || [];
+						var config = yaml.load("config/pear.config.yml");
+						config.menu.async = false;
+						config.menu.data = menus;
+
+						// 顶部用户信息展示
+						var displayName = user.nickname || user.username || '';
+						if (displayName) {
+							$(".layui-nav-item.user > a").attr("title", displayName);
+							var $userMenu = $(".layui-nav-item.user .layui-nav-child");
+							if ($userMenu.length && !$userMenu.find(".user-display-name").length) {
+								var $dd = $('<dd class="user-display-name"><a href="javascript:;"></a></dd>');
+								$dd.find("a").text(displayName);
+								$userMenu.prepend($dd);
+							}
+						}
+						return config;
+					}).catch(function (err) {
+						if (err && err.code && err.code !== 401) {
+							popup.failure(err.msg || "页面初始化失败");
+						}
+						// 401 已由 auth 模块跳转登录, 保持等待避免错误配置被应用
+						return new Promise(function () { });
+					});
+				});
+
 				// 渲染
 				admin.render();
 				 
 				// 注销
 				admin.logout(function(){
-
-					popup.success("注销成功",function(){
-						location.href = "./login.html";
-					})
-
-					// 清空 tabs 缓存
-					return new Promise((resolve) => {
-						resolve(true)
+					return auth.logout().then(function () {
+						popup.success("注销成功", function(){
+							location.href = "/login.html";
+						});
+						return true;
+					}).catch(function () {
+						popup.failure("注销失败，请重新登录", function () {
+							location.href = "/login.html";
+						});
+						return true;
 					});
 				});
 			})

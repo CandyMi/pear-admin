@@ -17,6 +17,7 @@ layui.config({
 	messageCenter: "messageCenter",
 	menuSearch: "menuSearch",
 	button: "button",
+	auth: "auth",
 	tools: "tools",
 	popup: "extends/popup",
 	count: "extends/count",

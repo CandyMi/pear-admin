@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+	<title>初始化管理员</title>
+	<link rel="stylesheet" href="./component/pear/css/pear.css?v=4.0" />
+	<link rel="stylesheet" href="./admin/css/other/login.css" />
+	<link rel="stylesheet" href="./admin/css/variables.css" />
+	<script>if (window.self != window.top) { top.location.reload(); }</script>
+</head>
+
+<body>
+	<div class="login-page" style="background-image: url(./admin/images/background.svg)">
+		<div class="layui-row">
+			<div class="layui-col-sm6 login-bg layui-hide-xs">
+				<img class="login-bg-img" src="./admin/images/banner.png" alt="" />
+			</div>
+			<div class="layui-col-sm6 layui-col-xs12 login-form">
+				<div class="layui-form">
+					<div class="form-center">
+						<div class="form-center-box">
+							<div class="top-log-title">
+								<img class="top-log" src="./admin/images/logo.png" alt="" />
+								<span>Lula Admin 4.0</span>
+							</div>
+							<div class="top-desc">
+								初 始 化 管 理 员 账 号
+							</div>
+							<div style="margin-top: 20px;">
+								<div class="layui-form-item">
+									<div class="layui-input-wrap">
+										<div class="layui-input-prefix">
+											<i class="layui-icon layui-icon-auz"></i>
+										</div>
+										<input type="password" name="initToken" lay-verify="required"
+											placeholder="初始化令牌" autocomplete="off" class="layui-input">
+									</div>
+								</div>
+								<div class="layui-form-item">
+									<div class="layui-input-wrap">
+										<div class="layui-input-prefix">
+											<i class="layui-icon layui-icon-username"></i>
+										</div>
+										<input name="username" lay-verify="required" placeholder="管理员账号"
+											autocomplete="off" class="layui-input">
+									</div>
+								</div>
+								<div class="layui-form-item">
+									<div class="layui-input-wrap">
+										<div class="layui-input-prefix">
+											<i class="layui-icon layui-icon-password"></i>
+										</div>
+										<input type="password" name="password" lay-verify="required"
+											placeholder="密码" autocomplete="off" class="layui-input" lay-affix="eye">
+									</div>
+								</div>
+								<div class="layui-form-item">
+									<div class="layui-input-wrap">
+										<div class="layui-input-prefix">
+											<i class="layui-icon layui-icon-password"></i>
+										</div>
+										<input type="password" name="password2" lay-verify="required"
+											placeholder="确认密码" autocomplete="off" class="layui-input" lay-affix="eye">
+									</div>
+								</div>
+								<div class="login-btn">
+									<button type="button" lay-submit lay-filter="init" class="layui-btn init-btn">初 始 化</button>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<!-- 资 源 引 入 -->
+	<script src="./component/layui/layui.js?v=2.13.9"></script>
+	<script src="./component/pear/pear.js?v=4.0"></script>
+	<script>
+		layui.use(['form', 'popup', 'auth', 'jquery', 'yaml'], function () {
+			var form = layui.form;
+			var popup = layui.popup;
+			var auth = layui.auth;
+			var yaml = layui.yaml;
+			var $ = layui.jquery;
+			var $btn = $('.init-btn');
+
+			// 读取接口前缀配置 (api.base), 缺省/空保持同源 /api/admin
+			var config = yaml.load('config/pear.config.yml') || {};
+			auth.setApiBase(config.api && config.api.base);
+
+			function setLoading(loading) {
+				if (loading) {
+					$btn.prop('disabled', true).addClass('layui-btn-disabled').text('初 始 化 中...');
+				} else {
+					$btn.prop('disabled', false).removeClass('layui-btn-disabled').text('初 始 化');
+				}
+			}
+
+			// 已初始化的项目不允许打开初始化页
+			auth.initStatus().then(function (data) {
+				if (!data) {
+					return;
+				}
+				if (data.initialized) {
+					location.replace('/login.html');
+					return;
+				}
+				if (data.init_token_configured === false) {
+					popup.warning('服务端未配置 LULA_ADMIN_INIT_TOKEN，暂无法初始化');
+					$btn.prop('disabled', true).addClass('layui-btn-disabled');
+				}
+			}).catch(function (err) {
+				popup.failure((err && err.msg) || '服务不可用，请稍后重试');
+			});
+
+			form.on('submit(init)', function (data) {
+				var field = data.field || {};
+				if (!field.initToken || !field.username || !field.password) {
+					popup.warning('请填写完整信息');
+					return false;
+				}
+				if (field.password !== field.password2) {
+					popup.failure('两次输入的密码不一致');
+					return false;
+				}
+				setLoading(true);
+				auth.initAdmin({
+					initToken: field.initToken,
+					username: field.username,
+					password: field.password
+				}).then(function () {
+					popup.success('初始化成功', function () {
+						location.href = '/login.html';
+					});
+				}).catch(function (err) {
+					setLoading(false);
+					popup.failure((err && err.msg) || '初始化失败');
+					if (err && err.code === 409) {
+						setTimeout(function () {
+							location.replace('/login.html');
+						}, 800);
+					}
+				});
+				return false;
+			});
+		});
+	</script>
+</body>
+
+</html>
