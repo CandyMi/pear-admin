@@ -1,7 +1,7 @@
 ## 网站配置
 logo: 
   ## 网站名称
-  title: "Pear Admin"
+  title: "Lula Admin"
   ## 网站图标
   image: "admin/images/logo.png"
 ## 菜单配置
@@ -82,3 +82,8 @@ other:
 header:
   ## 站内消息，通过 false 设置关闭
   message: "admin/data/message.json"
+## 后端接口配置
+api:
+  ## 接口基础前缀；缺省或空时为同源 /api/admin
+  ## 跨源时填完整地址，如 "http://127.0.0.1:8080/api/admin"
+  base: "/api/admin"

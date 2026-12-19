@@ -1,6 +1,6 @@
 {
 	"logo": {
-		"title": "Pear Admin",
+		"title": "Lula Admin",
 		"image": "admin/images/logo.png"
 	},
 	"menu": {
@@ -9,7 +9,6 @@
 		"accordion": true,
 		"collapse": false,
 		"control": false,
-		"controlWidth": 500,
 		"select": "10",
 		"async": true
 	},
@@ -17,11 +16,11 @@
 		"enable": true,
 		"keepState": true,
 		"session": true,
-		"preload": false,
+		"preload": true,
 		"max": "30",
 		"index": {
 			"id": "10",
-			"href": "view/console/console1.html",
+			"href": "view/analysis/index.html",
 			"title": "首页"
 		}
 	},
@@ -30,31 +29,37 @@
 		"defaultMenu": "dark-theme",
 		"defaultHeader": "light-theme",
 		"allowCustom": true,
-		"banner": false
+		"banner": false,
+		"dark": true
 	},
 	"colors": [
 		{
 			"id": "1",
-			"color": "#2d8cf0",
+			"color": "#16baaa",
 			"second": "#ecf5ff"
 		},
 		{
 			"id": "2",
+			"color": "#009688",
+			"second": "#ecf5ff"
+		},
+		{
+			"id": "3",
 			"color": "#36b368",
 			"second": "#f0f9eb"
 		},
 		{
-			"id": "3",
+			"id": "4",
 			"color": "#f6ad55",
 			"second": "#fdf6ec"
 		},
 		{
-			"id": "4",
+			"id": "5",
 			"color": "#f56c6c",
 			"second": "#fef0f0"
 		},
 		{
-			"id": "5",
+			"id": "6",
 			"color": "#3963bc",
 			"second": "#ecf5ff"
 		}
@@ -66,5 +71,8 @@
 	},
 	"header": {
 		"message": "admin/data/message.json"
+	},
+	"api": {
+		"base": "/api/admin"
 	}
 }

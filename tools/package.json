@@ -1,0 +1,14 @@
+{
+	"name": "pear-admin-tools",
+	"private": true,
+	"type": "module",
+	"description": "发布期前端 JS 压缩工具 (Terser); 仅处理 <runtime>/web 发布目录, 源码保持明文",
+	"scripts": {
+		"minify-web": "node minify-web.mjs",
+		"minify-web:all": "node minify-web.mjs --all",
+		"minify-web:dry": "node minify-web.mjs --dry-run"
+	},
+	"devDependencies": {
+		"terser": "^5.51.4"
+	}
+}

@@ -1,0 +1,22 @@
+{
+  "http": {
+    "host": "127.0.0.1",
+    "port": 8080,
+    "timing": false,
+    "timing_origins": []
+  },
+  "web_root": "./web",
+  "db": {
+    "host": "127.0.0.1",
+    "port": 3306,
+    "database": "lula_admin",
+    "username": "root",
+    "password": "",
+    "max": 4
+  },
+  "session_ttl": 7200,
+  "init_token": "",
+  "cors": {
+    "origins": []
+  }
+}

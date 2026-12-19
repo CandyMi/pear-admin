@@ -1,139 +1,92 @@
-<div align="center">
+# lula_admin
 
-<br/>
-<br/>
+基于 lula 框架的后台管理服务端。后端源码位于 `lula/`（`lualib/admin`、`scripts/admin`），运行时由 lula 骨架 + admin 业务文件 + 前端静态资源组成。完整说明见 [`lula/README.md`](lula/README.md)。
 
-  <h1 align="center">
-    Pear Admin
-  </h1>
-  <h4 align="center">
-    开 箱 即 用 的 前 后 端 解 决 方 案
-  </h4> 
-
-  [预 览](http://39.98.50.142:8787) 
-
-</div>
-
-<p align="center">
-    <a href="#">
-        <img src="https://img.shields.io/badge/Pear Admin-4.0.0-green.svg" alt="Pear Admin Version">
-    </a>
-    <a href="#">
-        <img src="https://img.shields.io/badge/JQuery-2.0+-green.svg" alt="Jquery Version">
-    </a>
-      <a href="#">
-        <img src="https://img.shields.io/badge/Layui-2.7.0+-green.svg" alt="Layui Version">
-    </a>
-</p>
-<br>
-<div align="center">
-  <img  width="92%" style="border-radius:10px;margin-top:20px;margin-bottom:20px;box-shadow: 2px 0 6px gray;" src="https://gitee.com/pear-admin/Pear-Admin-Layui/raw/3.x/admin/images/show.png" />
-</div>
-<br>
-
-### 项目介绍
-
-<p style="padding:10px;"  width="90%">
-
-Pear Admin 是一款开箱即用的前端开发模板，提供便捷快速的开发方式，延续 Admin 的设计规范。
-
-若你需要更多版本 (Java Go Think 等)，请前往 [Pear Admin 社区](https://gitee.com/pear-admin)
-
-项目不定时更新，建议 Star watch 一份
-
-</p>
-
-### 新特性                            
-
-- [重构] frame.js 组件，重命名为 page.js, 移除 iframe 嵌套。
-- [重构] tab.js 组件，重命名为 tabPage.js, 移除 iframe 嵌套。
-- [新增] admin.js 模块 setConfigurationProvider 方法，用于自定义 configuration 来源。
-- [优化] admin.js 模块 logout 方法，返回值由 boolean 调整为 Promise 类型。 
-- [新增] 夜间模式适配，目前已完成整体框架兼容，layui 待完成。
-- [新增] menuSearch.js 模块，原有的菜单搜索功能。
-
-### Branch 说明
-
-<p style="padding:10px;"  width="90%">
-
-main: 最新的功能，主要维护的版本。
-
-package: 通过 gulp.js 提供打包构建，适合对资源加载和编译速度有要求的项目。
-
-i18n: 集成 translate.js 提供 i18n 国际化功能的版本。
-
-</p>
-
-### 项目结构
+## 目录结构
 
 ```
-Pear Admin
-│
-├─admin 资源
-│    │
-│    ├─css 样式
-│    │
-│    ├─data 数据
-│    │
-│    └─images 图片
-│
-├─component 组件
-│    │
-│    ├─layui 核心框架
-│    │
-│    └─pear 扩展组件
-│
-├─config 配置
-│    │
-│    ├─pear.config.yml 配置文件
-│    │
-│    └─pear.config.json 配置文件
-│
-├─view 视图
-│    │
-│    ├─analysis 分析页
-│    │
-│    ├─component 组件案例
-│    │
-│    ├─console 控制台
-│    │
-│    ├─exception 错误页
-│    │
-│    ├─listing 列表页
-│    │
-│    └─result 结果页
-│
-├─index.html 入口
-│
-└─login.html 登录
-
+.
+├── lula/                           # 后端源码（唯一源码位置）
+│   ├── lualib/admin/               # 业务模块（core / repo / auth / menu / http）
+│   ├── scripts/admin/              # 跨平台 CLI（cli.lua + cli/）与兼容入口 httpd.lua
+│   ├── config/admin.example.json   # 运行配置示例
+│   ├── sql/admin.sql               # MySQL 表结构与种子数据（同步到 runtime/sql/）
+│   ├── ecosystem.config.js         # PM2 配置（同步到 runtime 根，按 runtime 解析路径）
+│   └── tests/                      # 回归测试（无需 MySQL）
+├── admin/ component/ view/ config/ # 前端静态资源
+├── index.html login.html init.html # 前端入口页面
+└── tools/                          # 发布期前端 JS 压缩（可选）
 ```
 
-### 项目截图
+## 环境要求
 
-|  |  |
-|---------------------|---------------------|
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/221841_9d135fe6_4835367.png "屏幕截图.png")  | ![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/221901_b5282417_4835367.png "屏幕截图.png")  |
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/221920_84f71864_4835367.png "屏幕截图.png")|  ![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/221953_eacb1578_4835367.png "屏幕截图.png")  |
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222007_334b5411_4835367.png "屏幕截图.png")| ![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222020_ed5e67ac_4835367.png "屏幕截图.png")  |
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222105_9a1036c6_4835367.png "屏幕截图.png")|  ![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222116_50936543_4835367.png "屏幕截图.png")   |
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222150_6251bb30_4835367.png "屏幕截图.png")|  ![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222206_777ccf74_4835367.png "屏幕截图.png")  |
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222315_712d2942_4835367.png "屏幕截图.png")|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222345_2629d03c_4835367.png "屏幕截图.png")   |
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222410_e83792fa_4835367.png "屏幕截图.png")| ![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222431_5b884442_4835367.png "屏幕截图.png")   |
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222453_b02034b2_4835367.png "屏幕截图.png")| ![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222508_fec3ad5e_4835367.png "屏幕截图.png")   |
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222533_abda701e_4835367.png "屏幕截图.png")|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222547_db49f0b8_4835367.png "屏幕截图.png")   |
-|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222611_7ffd378b_4835367.png "屏幕截图.png")|![输入图片说明](https://images.gitee.com/uploads/images/2021/0331/222625_55e092f3_4835367.png "屏幕截图.png")   |
+- lula 骨架：新版 `lula`（Windows 为 `lula.exe`）+ 同目录平台动态库 + 框架 `lualib/`、`scripts/`；宿主需支持 `...` 参数透传
+- MySQL 5.7+ / 8.0
+- 可选：Node.js（仅发布期 JS 压缩）
 
-### 开源共建
+## 快速开始
 
-<p style="padding:10px;"  width="90%">
+`<runtime>` 指任意路径的 lula 骨架目录（不要求命名为 `app/`），`<repo>` 指本仓库根目录。lula 宿主默认 `package.path` 相对 cwd，以下命令均在 `<runtime>` 目录内执行：
 
-1. 欢迎提交 [pull request](https://gitee.com/lunarlanding/pear-admin/pulls)，注意对应提交对应 `main` 分支
+```bash
+cd <runtime>
 
-2. 欢迎提交 [issue](https://gitee.com/lunarlanding/pear-admin/issues)，请写清楚遇到问题的原因、开发环境、复显步骤。
+# 1. 安装 admin 业务文件、配置示例、SQL 脚本、测试、PM2 配置与前端静态资源
+./lula scripts/admin/cli.lua init --runtime . --src <repo>/lula --web <repo>
 
-</p>
+# 2. 在 MySQL 中导入 <runtime>/sql/admin.sql（同步自 <repo>/lula/sql/admin.sql，默认库名 lula_admin）
 
-感谢每一位贡献代码的朋友。
+# 3. 复制 config/admin.example.json 为 config/admin.json，填写 db 与 init_token
 
-如果对您有帮助，您可以点右上角 💘Star💘 支持
+# 4. 检查并启动
+./lula scripts/admin/cli.lua doctor
+./lula scripts/admin/cli.lua run
+```
+
+Windows 使用 `lula.exe`：
+
+```bat
+cd /d C:\srv\lula-admin
+lula.exe scripts\admin\cli.lua init --runtime . --src C:\work\<repo>\lula --web C:\work\<repo>
+lula.exe scripts\admin\cli.lua run
+```
+
+启动后访问 `http://<host>:<port>/init.html`，填写 `init_token` 创建首个管理员；初始化完成后通过 `/login.html` 登录。`init` 不会创建或覆盖 `config/admin.json`，重复执行幂等。
+
+## 配置
+
+默认配置文件为 `config/admin.json`（可用 `LULA_ADMIN_CONFIG` 指定路径），优先级：环境变量 > 配置文件 > 默认值。
+
+| 字段 | 说明 |
+| --- | --- |
+| `http.host` / `http.port` | 监听地址与端口（默认 `127.0.0.1:8080`） |
+| `http.timing` / `http.timing_origins` | 开启 Server-Timing 接口分段计时（默认关闭）及跨源读取白名单（默认空 = 仅同源） |
+| `web_root` | 前端静态资源目录（默认 `./web`） |
+| `db.*` | MySQL 连接：`host` / `port` / `database` / `username` / `password` / `max`（默认 4） |
+| `session_ttl` | 会话有效期（秒，默认 7200） |
+| `init_token` | 首次初始化令牌；空字符串表示关闭初始化接口 |
+| `cors.origins` | 跨源 Origin 白名单（空数组 = 仅同源） |
+
+对应环境变量：`LULA_ADMIN_HTTP_HOST`、`LULA_ADMIN_HTTP_PORT`、`LULA_ADMIN_WEB_ROOT`、`LULA_ADMIN_DB_HOST`、`LULA_ADMIN_DB_PORT`、`LULA_ADMIN_DB_DATABASE`、`LULA_ADMIN_DB_USERNAME`、`LULA_ADMIN_DB_PASSWORD`、`LULA_ADMIN_DB_MAX`、`LULA_ADMIN_SESSION_TTL`、`LULA_ADMIN_INIT_TOKEN`、`LULA_ADMIN_CORS_ORIGINS`。
+
+前后端不同源时：前端配置的 `api.base` 指向后端地址，后端将前端 Origin 加入 `cors.origins`（或 `LULA_ADMIN_CORS_ORIGINS`，逗号分隔，不含路径与末尾斜杠）；修改后需重启。
+
+## 常用命令
+
+```bash
+cd <runtime>
+./lula scripts/admin/cli.lua sync --src <repo>/lula   # 同步 admin 源码（白名单复制）
+./lula scripts/admin/cli.lua link --src <repo>/lula   # 开发期链接源码（仅 POSIX；Windows 用 sync）
+./lula scripts/admin/cli.lua web --src <repo>         # 同步前端静态资源到 web/
+./lula scripts/admin/cli.lua test                     # 回归测试（无需 MySQL）
+./lula scripts/admin/cli.lua doctor                   # 检查 runtime 完整性
+./lula scripts/admin/cli.lua run                      # 启动服务（可选 --static-ttl <秒> 设置静态文件 Expires 缓存）
+```
+
+缺少 `--src` / `--runtime` 时可用环境变量 `LULA_ADMIN_SRC` / `LULA_ADMIN_RUNTIME` 指定，未设置时从脚本位置或当前目录向上探测（runtime 内执行 `sync`/`link` 时需显式给出 `--src`）。其余参数见 `./lula scripts/admin/cli.lua <command> --help`。
+
+## 部署
+
+- **PM2**：PM2 配置随 `init`/`sync`/`link` 同步为 `<runtime>/ecosystem.config.js`，在 `<runtime>` 目录执行 `pm2 start ecosystem.config.js`。默认运行目录为当前位置的 runtime（若从仓库源码目录直接启动则回退仓库下的 `app/`），可用环境变量 `LULA_ADMIN_RUNTIME` 覆盖；`cwd`、运行配置 `config/admin.json`（后端配置解析以进程 cwd 为基准）与日志 `<runtime>/logs/` 均按 runtime 解析。应用名由 `ecosystem.config.js` 的 `name`（或 `LULA_ADMIN_APP_NAME`）指定。
+- **直接启动**：`cd <runtime> && ./lula scripts/admin/cli.lua run`（可选 `--static-ttl <秒>` 设置静态文件 `Expires` 缓存）；兼容入口 `./lula scripts/admin/httpd.lua`。
+- **发布前 JS 压缩（可选）**：先执行 `cli.lua web`，再在 `tools/` 下运行 `npm ci && node minify-web.mjs --src <runtime>/web`，详见 [`tools/README.md`](tools/README.md)。

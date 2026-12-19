@@ -1,0 +1,1590 @@
+-- lula/tests/admin_test.lua — lualib/admin 分层重构回归测试 (源码: lula/lualib/admin)
+-- 运行 (cwd 必须是 app 运行目录; lula 宿主启动即加载 cwd 下的 lualib/ccompatible.lua):
+--   cd app && ./lula ../lula/tests/admin_test.lua
+-- 说明: 开发期 app/lualib/admin 链接到 lula/lualib/admin; 发布同步后为真实目录
+-- 覆盖: 模块加载 / 配置加载 / core 工具 / 密码哈希 / 菜单构建 /
+--       repo 驱动的计划编排 (Bootstrap/AuthService/Session/MenuService) /
+--       HTTP 路由 (Api/Pages/Guard) / 组合根 App 全链路 (fake db)
+package.path = './lualib/?.lua;./lualib/?/init.lua;' .. package.path
+
+local ccjson = require "ccjson"
+local Config = require "admin.config"
+local Admin = require "admin"
+local Result = require "admin.core.result"
+local Crypto = require "admin.core.crypto"
+local Text = require "admin.core.text"
+local Constants = require "admin.core.constants"
+local Password = require "admin.auth.password"
+local Session = require "admin.auth.session"
+local Bootstrap = require "admin.auth.bootstrap"
+local AuthService = require "admin.auth.service"
+local MenuBuilder = require "admin.menu.builder"
+local MenuService = require "admin.menu.service"
+local Timing = require "admin.http.timing"
+local Guard = require "admin.http.guard"
+local Api = require "admin.http.api"
+local Pages = require "admin.http.pages"
+local Router = require "admin.http.router"
+local Response = require "admin.http.response"
+local Security = require "admin.http.security"
+
+local passed, failed = 0, 0
+local function check(cond, msg)
+  if cond then
+    passed = passed + 1
+  else
+    failed = failed + 1
+    io.stderr:write('FAIL: ' .. tostring(msg) .. '\n')
+  end
+end
+
+local function eq(actual, expected, msg)
+  check(actual == expected, string.format('%s: got %s, want %s', tostring(msg), tostring(actual), tostring(expected)))
+end
+
+-- ── 1. 模块加载 ─────────────────────────────────────────────────────────
+do
+  local modules = {
+    'admin', 'admin.config', 'admin.db',
+    'admin.core.logger', 'admin.core.result', 'admin.core.crypto', 'admin.core.text', 'admin.core.constants',
+    'admin.repo.meta', 'admin.repo.user', 'admin.repo.auth', 'admin.repo.rbac',
+    'admin.auth.password', 'admin.auth.session', 'admin.auth.bootstrap', 'admin.auth.service',
+    'admin.menu.builder', 'admin.menu.service',
+    'admin.http.request', 'admin.http.response', 'admin.http.cookie', 'admin.http.security',
+    'admin.http.timing', 'admin.http.router', 'admin.http.guard', 'admin.http.api', 'admin.http.pages',
+  }
+  for i = 1, #modules do
+    local name = modules[i]
+    local ok, mod = pcall(require, name)
+    check(ok and mod ~= nil, 'require ' .. name .. ': ' .. tostring(mod))
+  end
+  for _, old in ipairs({ 'admin.util', 'admin.handlers', 'admin.service', 'admin.password', 'admin.menu' }) do
+    check(not pcall(require, old), 'old module removed: ' .. old)
+  end
+end
+
+-- ── 2. 配置加载 ─────────────────────────────────────────────────────────
+do
+  local cfg, err = Config():load({ file = '/nonexistent/lula_admin_missing.json', env = { } })
+  check(cfg ~= nil, 'config defaults: ' .. tostring(err))
+  eq(cfg.http.host, '127.0.0.1', 'config default http.host')
+  eq(cfg.http.port, 8080, 'config default http.port')
+  eq(cfg.http.timing, false, 'config default http.timing')
+  check(type(cfg.http.timing_origins) == 'table' and #cfg.http.timing_origins == 0, 'config default timing_origins empty')
+  eq(cfg.session_ttl, 7200, 'config default session_ttl')
+  eq(cfg.init_token, '', 'config default init_token')
+  check(type(cfg.cors) == 'table' and #cfg.cors.origins == 0, 'config default cors empty')
+
+  local path = os.tmpname()
+  local f = assert(io.open(path, 'wb'))
+  f:write(ccjson.encode({
+    http = { port = 9001 },
+    session_ttl = 600,
+    init_token = 'filetok',
+    cors = { origins = { 'http://127.0.0.1:8000' } },
+  }))
+  f:close()
+  local cfg2, err2 = Config():load({
+    file = path,
+    env = {
+      LULA_ADMIN_HTTP_PORT = '9002',
+      LULA_ADMIN_INIT_TOKEN = 'envtok',
+      LULA_ADMIN_CORS_ORIGINS = 'http://localhost:8000, http://localhost:8000',
+    },
+  })
+  check(cfg2 ~= nil, 'config merge: ' .. tostring(err2))
+  eq(cfg2.http.port, 9002, 'env overrides file')
+  eq(cfg2.session_ttl, 600, 'file overrides default')
+  eq(cfg2.init_token, 'envtok', 'env init_token overrides file')
+  eq(#cfg2.cors.origins, 1, 'env cors overrides/dedup count')
+  eq(cfg2.cors.origins[1], 'http://localhost:8000', 'env cors origin')
+  os.remove(path)
+
+  local cors_path = os.tmpname()
+  local cf = assert(io.open(cors_path, 'wb'))
+  cf:write(ccjson.encode({
+    cors = { origins = { 'http://127.0.0.1:8000', 'http://127.0.0.1:8000' } },
+  }))
+  cf:close()
+  local cors_cfg, cors_err = Config():load({ file = cors_path, env = { } })
+  check(cors_cfg ~= nil, 'config cors merge: ' .. tostring(cors_err))
+  eq(#cors_cfg.cors.origins, 1, 'config cors dedup')
+  eq(cors_cfg.cors.origins[1], 'http://127.0.0.1:8000', 'config cors origin')
+  os.remove(cors_path)
+
+  local bad_cors, bad_cors_err = Config():load({
+    file = '/nonexistent/lula_admin_missing.json',
+    env = { LULA_ADMIN_CORS_ORIGINS = 'http://localhost:8000/' },
+  })
+  check(bad_cors == nil and type(bad_cors_err) == 'string', 'invalid cors origin env rejected')
+
+  local bad_path = os.tmpname()
+  local bf = assert(io.open(bad_path, 'wb'))
+  bf:write('{not json')
+  bf:close()
+  local bad_cfg, bad_err = Config():load({ file = bad_path, env = { } })
+  check(bad_cfg == nil and type(bad_err) == 'string', 'invalid json rejected')
+  os.remove(bad_path)
+
+  local bad_cfg2, bad_err2 = Config():load({
+    file = '/nonexistent/lula_admin_missing.json',
+    env = { LULA_ADMIN_HTTP_PORT = 'abc' },
+  })
+  check(bad_cfg2 == nil and type(bad_err2) == 'string', 'invalid env rejected')
+
+  local timing_path = os.tmpname()
+  local tf = assert(io.open(timing_path, 'wb'))
+  tf:write(ccjson.encode({
+    http = {
+      timing = true,
+      timing_origins = { 'http://127.0.0.1:8000', 'http://127.0.0.1:8000' },
+    },
+  }))
+  tf:close()
+  local timing_cfg, timing_err = Config():load({ file = timing_path, env = { } })
+  check(timing_cfg ~= nil, 'config timing merge: ' .. tostring(timing_err))
+  eq(timing_cfg.http.timing, true, 'config timing from file')
+  eq(#timing_cfg.http.timing_origins, 1, 'config timing_origins dedup')
+  eq(timing_cfg.http.timing_origins[1], 'http://127.0.0.1:8000', 'config timing_origins value')
+
+  local timing_env, timing_env_err = Config():load({
+    file = timing_path,
+    env = {
+      LULA_ADMIN_HTTP_TIMING = '0',
+      LULA_ADMIN_TIMING_ORIGINS = 'http://localhost:8000, http://localhost:8000',
+    },
+  })
+  check(timing_env ~= nil, 'config timing env: ' .. tostring(timing_env_err))
+  eq(timing_env.http.timing, false, 'config timing env overrides file')
+  eq(#timing_env.http.timing_origins, 1, 'config timing env origins dedup')
+  eq(timing_env.http.timing_origins[1], 'http://localhost:8000', 'config timing env origins value')
+
+  local bad_timing, bad_timing_err = Config():load({
+    file = '/nonexistent/lula_admin_missing.json',
+    env = { LULA_ADMIN_HTTP_TIMING = 'yes' },
+  })
+  check(bad_timing == nil and type(bad_timing_err) == 'string', 'invalid timing env rejected')
+
+  local bad_timing_origin, bad_timing_origin_err = Config():load({
+    file = '/nonexistent/lula_admin_missing.json',
+    env = { LULA_ADMIN_TIMING_ORIGINS = 'http://localhost:8000/' },
+  })
+  check(bad_timing_origin == nil and type(bad_timing_origin_err) == 'string',
+    'invalid timing origin env rejected')
+  os.remove(timing_path)
+end
+
+-- ── 3. core 工具与密码哈希 ──────────────────────────────────────────────
+do
+  eq(#Crypto.sha256_hex('x'), 64, 'sha256 hex length')
+  eq(#Crypto.random_hex(16), 32, 'random hex length')
+  eq(Text.clamp('abcdef', 3), 'abc', 'clamp ascii')
+  eq(Text.clamp('中文ab', 2), '中文', 'clamp utf8')
+  eq(Text.clamp(nil, 3), '', 'clamp nil')
+  eq(Text.url_encode('/'), '%2F', 'url_encode')
+
+  local pwd = Password()
+  local stored, herr = pwd:hash('secret')
+  check(type(stored) == 'string' and stored:find('^scrypt%$N=32768,r=8,p=1%$') ~= nil,
+    'password hash format: ' .. tostring(herr))
+  check(pwd:verify('secret', stored) == true, 'password verify ok')
+  check(pwd:verify('wrong', stored) == false, 'password verify wrong')
+  check(pwd:verify('secret', 'not-a-hash') == false, 'password verify malformed')
+  check(pwd:verify(nil, stored) == false, 'password verify nil')
+  check(pwd:dummy_verify('secret') == false, 'dummy_verify false')
+end
+
+-- ── 4. 菜单构建 ─────────────────────────────────────────────────────────
+do
+  local builder = MenuBuilder()
+  local rows = {
+    { id = 1, parent_id = 0, code = 'sys', name = '系统', perm_type = 1, icon = 'i', sort = 1, status = 1, visible = 1 },
+    { id = 2, parent_id = 1, code = 'sys:user', name = '用户', perm_type = 2, href = 'view/user', open_type = '_component', sort = 2, status = 1, visible = 1 },
+    { id = 3, parent_id = 0, code = 'empty', name = '空目录', perm_type = 1, sort = 3, status = 1, visible = 1 },
+    { id = 4, parent_id = 0, code = 'hidden', name = '隐藏', perm_type = 1, sort = 4, status = 1, visible = 0 },
+    { id = 5, parent_id = 0, code = 'btn', name = '按钮', perm_type = 3, sort = 5, status = 1, visible = 1 },
+  }
+
+  local tree = builder:build_tree(rows, nil, true)
+  eq(#tree, 1, 'super tree roots')
+  eq(tree[1].id, 1, 'super tree root id')
+  eq(tree[1].title, '系统', 'super tree root title')
+  eq(tree[1].type, 0, 'dir type 0')
+  eq(#tree[1].children, 1, 'super tree children')
+  eq(tree[1].children[1].id, 2, 'page child id')
+  eq(tree[1].children[1].type, 1, 'page type 1')
+  eq(getmetatable(tree[1].children), ccjson.Array, 'children array meta')
+
+  local filtered = builder:build_tree(rows, { sys = true, ['sys:user'] = true }, false)
+  eq(#filtered, 1, 'filtered roots')
+  eq(#filtered[1].children, 1, 'filtered children')
+
+  local empty = builder:build_tree(rows, { sys = true }, false)
+  eq(#empty, 0, 'empty dir pruned')
+
+  local promoted = builder:build_tree(rows, { ['sys:user'] = true }, false)
+  eq(#promoted, 1, 'promoted page root')
+  eq(promoted[1].id, 2, 'promoted page id')
+  eq(#promoted[1].children, 0, 'page no children')
+  eq(getmetatable(promoted[1].children), ccjson.Array, 'empty children array meta')
+end
+
+-- ── 5. Bootstrap ────────────────────────────────────────────────────────
+local function make_bootstrap_env(opt)
+  opt = opt or { }
+  local state = {
+    initialized = opt.initialized == true,
+    created = nil,
+    bound = nil,
+    committed = false,
+    tx_error = nil,
+  }
+  local meta = {
+    is_initialized = function ()
+      if opt.meta_error then
+        return nil, opt.meta_error
+      end
+      return state.initialized
+    end,
+    claim_initialized = function (_, tx)
+      if state.initialized then
+        return nil, 'dup'
+      end
+      state.initialized = true
+      return { affected_rows = 1 }
+    end,
+  }
+  local user = {
+    create = function (_, tx, username, hash, nickname)
+      if opt.create_error then
+        error(opt.create_error)
+      end
+      state.created = { username = username, hash = hash, nickname = nickname }
+      return { affected_rows = 1, last_insertid = 42 }
+    end,
+    bind_super_admin = function (_, tx, user_id)
+      state.bound = user_id
+      return { affected_rows = 1 }
+    end,
+  }
+  local db = {
+    transaction = function (_, fn)
+      local tx = {
+        execute = function () return { affected_rows = 1 } end,
+        commit = function () state.committed = true end,
+      }
+      local ok, err = pcall(fn, tx)
+      if not ok then
+        return nil, tostring(err)
+      end
+      if not state.committed then
+        return false, 'transaction rolled back: fn returned without commit'
+      end
+      return true
+    end,
+    is_duplicate_error = function (_, err)
+      return err == 'dup'
+    end,
+  }
+  local password = {
+    hash = function (_, pw)
+      if opt.hash_error then
+        return nil, opt.hash_error
+      end
+      return 'hashed:' .. pw
+    end,
+  }
+  local config = {
+    init_token = opt.init_token == nil and 'tok' or opt.init_token,
+  }
+  local bootstrap = Bootstrap({
+    db = db, meta = meta, user = user, password = password, config = config,
+  })
+  return bootstrap, state
+end
+
+do
+  local b = make_bootstrap_env({ })
+  local r = b:init_status()
+  eq(r.code, 200, 'init_status code')
+  eq(r.data.initialized, false, 'init_status uninitialized')
+  eq(r.data.init_token_configured, true, 'init_status token configured')
+
+  local b2 = make_bootstrap_env({ initialized = true, init_token = '' })
+  local r2 = b2:init_status()
+  eq(r2.data.initialized, true, 'init_status initialized')
+  eq(r2.data.init_token_configured, false, 'init_status token not configured')
+
+  local b3 = make_bootstrap_env({ meta_error = 'db down' })
+  eq(b3:init_status().code, 500, 'init_status db error -> 500')
+
+  local b4 = make_bootstrap_env({ init_token = '' })
+  eq(b4:init_admin({ initToken = '', username = 'a', password = 'p' }).code, 503, 'init_admin no token -> 503')
+
+  local b5 = make_bootstrap_env({ })
+  eq(b5:init_admin({ initToken = 'bad', username = 'a', password = 'p' }).code, 403, 'init_admin bad token -> 403')
+  eq(b5:init_admin({ initToken = 'tok', username = '  ', password = 'p' }).code, 400, 'init_admin blank username -> 400')
+  eq(b5:init_admin({ initToken = 'tok', username = 'admin', password = '' }).code, 400, 'init_admin blank password -> 400')
+
+  local b6, s6 = make_bootstrap_env({ })
+  local r6 = b6:init_admin({ initToken = 'tok', username = ' admin ', password = 'pw' })
+  eq(r6.code, 200, 'init_admin success code')
+  eq(r6.data.username, 'admin', 'init_admin trimmed username')
+  check(s6.created ~= nil and s6.created.username == 'admin' and s6.created.hash == 'hashed:pw', 'init_admin creates user')
+  eq(s6.bound, 42, 'init_admin binds super admin')
+  eq(s6.committed, true, 'init_admin committed')
+
+  local b7, s7 = make_bootstrap_env({ initialized = true })
+  eq(b7:init_admin({ initToken = 'tok', username = 'admin', password = 'pw' }).code, 409, 'init_admin conflict -> 409')
+  eq(s7.committed, false, 'init_admin conflict not committed')
+
+  local b8 = make_bootstrap_env({ create_error = 'sql fail' })
+  eq(b8:init_admin({ initToken = 'tok', username = 'admin', password = 'pw' }).code, 500, 'init_admin tx error -> 500')
+
+  local b9 = make_bootstrap_env({ hash_error = 'scrypt fail' })
+  eq(b9:init_admin({ initToken = 'tok', username = 'admin', password = 'pw' }).code, 500, 'init_admin hash error -> 500')
+end
+
+-- ── 6. AuthService ──────────────────────────────────────────────────────
+local function make_auth_env(opt)
+  opt = opt or { }
+  local state = {
+    cleanup_called = 0,
+    challenge_created = nil,
+    challenge_consumed = 0,
+    consumed = nil,
+    sessions_created = nil,
+    touch_login = nil,
+    login_logs = { },
+    revoked = nil,
+    dummy_called = 0,
+    user_queries = 0,
+  }
+  local meta = {
+    is_initialized = function ()
+      if opt.meta_error then
+        return nil, opt.meta_error
+      end
+      if opt.initialized == false then
+        return false
+      end
+      return true
+    end,
+  }
+  local auth_repo = {
+    cleanup_challenges = function ()
+      state.cleanup_called = state.cleanup_called + 1
+      return { affected_rows = 0 }
+    end,
+    create_challenge = function (_, nonce, state_hash)
+      state.challenge_created = { nonce = nonce, state_hash = state_hash }
+      if opt.create_challenge_fail then
+        return nil, 'db fail'
+      end
+      return { affected_rows = 1 }
+    end,
+    consume_challenge = function (_, nonce, state_hash)
+      state.challenge_consumed = state.challenge_consumed + 1
+      state.consumed = { nonce = nonce, state_hash = state_hash }
+      if opt.consume_fail then
+        return nil, 'db fail'
+      end
+      return { affected_rows = opt.challenge_affected == nil and 1 or opt.challenge_affected }
+    end,
+    create_session = function (_, sid_hash, user_id, ip, user_agent, ttl)
+      state.sessions_created = {
+        sid_hash = sid_hash, user_id = user_id, ip = ip, user_agent = user_agent, ttl = ttl,
+      }
+      if opt.session_fail then
+        return nil, 'db fail'
+      end
+      return { affected_rows = 1 }
+    end,
+    log_login = function (_, user_id, username, ip, user_agent, result, reason)
+      state.login_logs[#state.login_logs + 1] = {
+        user_id = user_id, username = username, ip = ip, user_agent = user_agent,
+        result = result, reason = reason,
+      }
+      return { affected_rows = 1 }
+    end,
+    revoke_session = function (_, sid_hash)
+      state.revoked = sid_hash
+      return { affected_rows = 1 }
+    end,
+  }
+  local user_repo = {
+    find_by_username = function (_, username)
+      state.user_queries = state.user_queries + 1
+      if opt.user_query_fail then
+        return nil, 'db fail'
+      end
+      if opt.user then
+        return { opt.user }
+      end
+      return { }
+    end,
+    touch_login = function (_, user_id, ip)
+      state.touch_login = { user_id = user_id, ip = ip }
+      return { affected_rows = 1 }
+    end,
+  }
+  local password = {
+    dummy_verify = function ()
+      state.dummy_called = state.dummy_called + 1
+      return false
+    end,
+    verify = function (_, pw, hash)
+      return hash == 'good:' .. pw
+    end,
+  }
+  local config = { session_ttl = opt.ttl or 7200 }
+  local svc = AuthService({
+    meta = meta, auth = auth_repo, user = user_repo, password = password, config = config,
+  })
+  return svc, state
+end
+
+do
+  -- login_init
+  local svc, st = make_auth_env({ })
+  local r = svc:login_init()
+  eq(r.code, 200, 'login_init code')
+  eq(#r.data.nonce, 64, 'login_init nonce length')
+  eq(st.cleanup_called, 1, 'login_init cleanup')
+  check(st.challenge_created ~= nil and st.challenge_created.nonce == r.data.nonce, 'login_init challenge created')
+  eq(#r.cookies, 1, 'login_init cookies')
+  eq(r.cookies[1].name, Constants.COOKIE_STATE, 'login_init cookie name')
+  eq(r.cookies[1].opt.path, Constants.COOKIE_STATE_PATH, 'login_init cookie path')
+  eq(r.cookies[1].opt['max-age'], 300, 'login_init cookie max-age')
+  eq(st.challenge_created.state_hash, Crypto.sha256_hex(r.cookies[1].value), 'login_init state hash')
+
+  eq(make_auth_env({ initialized = false }):login_init().code, 409, 'login_init uninitialized -> 409')
+  eq(make_auth_env({ meta_error = 'db down' }):login_init().code, 500, 'login_init db error -> 500')
+  eq(make_auth_env({ create_challenge_fail = true }):login_init().code, 500, 'login_init insert error -> 500')
+
+  -- login success
+  local user = { id = 7, username = 'alice', password_hash = 'good:pw', status = 1 }
+  local svc2, st2 = make_auth_env({ user = user })
+  local lr = svc2:login({
+    username = 'alice', password = 'pw', nonce = 'n1', state = 'st1', ip = '1.2.3.4', user_agent = 'UA',
+  })
+  eq(lr.code, 200, 'login success code')
+  eq(st2.consumed.state_hash, Crypto.sha256_hex('st1'), 'login consumed state hash')
+  eq(st2.sessions_created.user_id, 7, 'login session user_id')
+  eq(st2.sessions_created.ttl, 7200, 'login session ttl')
+  eq(st2.sessions_created.ip, '1.2.3.4', 'login session ip')
+  eq(st2.sessions_created.user_agent, 'UA', 'login session ua')
+  eq(#lr.cookies, 1, 'login sid cookie')
+  eq(lr.cookies[1].name, Constants.COOKIE_SID, 'login cookie name')
+  eq(lr.cookies[1].opt['max-age'], 7200, 'login cookie ttl')
+  eq(#lr.clear_cookies, 1, 'login clears state cookie')
+  eq(lr.clear_cookies[1].name, Constants.COOKIE_STATE, 'login clear cookie name')
+  eq(st2.dummy_called, 0, 'login existing user no dummy')
+  eq(#st2.login_logs, 1, 'login audit log')
+  eq(st2.login_logs[1].result, 1, 'login audit success')
+  eq(st2.login_logs[1].reason, 'ok', 'login audit reason')
+  eq(st2.touch_login.user_id, 7, 'login touch_login user')
+  eq(st2.touch_login.ip, '1.2.3.4', 'login touch_login ip')
+
+  -- login failures
+  local svc3, st3 = make_auth_env({ user = { id = 7, username = 'alice', password_hash = 'good:right', status = 1 } })
+  local r3 = svc3:login({ username = 'alice', password = 'wrong', nonce = 'n', state = 's' })
+  eq(r3.code, 401, 'login bad password -> 401')
+  eq(r3.msg, '账号或密码错误', 'login bad password msg')
+  eq(st3.login_logs[1].reason, 'bad_credentials', 'login bad password audit')
+  eq(st3.login_logs[1].user_id, 7, 'login bad password user_id')
+  eq(#r3.clear_cookies, 1, 'login bad password clears state')
+
+  local svc4, st4 = make_auth_env({ })
+  local r4 = svc4:login({ username = 'nobody', password = 'pw', nonce = 'n', state = 's' })
+  eq(r4.code, 401, 'login unknown user -> 401')
+  eq(st4.dummy_called, 1, 'login unknown user dummy verify')
+  check(st4.login_logs[1].user_id == nil and st4.login_logs[1].reason == 'bad_credentials', 'login unknown user audit')
+
+  local svc5, st5 = make_auth_env({ user = { id = 8, username = 'locked', password_hash = 'good:pw', status = 0 } })
+  local r5 = svc5:login({ username = 'locked', password = 'pw', nonce = 'n', state = 's' })
+  eq(r5.code, 403, 'login disabled -> 403')
+  eq(st5.login_logs[1].reason, 'disabled', 'login disabled audit')
+  eq(st5.user_queries, 1, 'login disabled queried once')
+
+  local svc6, st6 = make_auth_env({ challenge_affected = 0 })
+  eq(svc6:login({ username = 'a', password = 'p', nonce = 'n', state = 's' }).code, 401, 'login replay -> 401')
+  eq(st6.user_queries, 0, 'login replay no user query')
+
+  local svc7, st7 = make_auth_env({ })
+  eq(svc7:login({ username = 'a', password = 'p', nonce = 'n' }).code, 401, 'login missing state -> 401')
+  eq(st7.challenge_consumed, 0, 'login missing state no consume')
+  check(svc7:login({ username = '', password = 'p', nonce = 'n' }).code == 400, 'login missing username -> 400')
+  check(svc7:login({ username = 'a', password = 'p' }).code == 400, 'login missing nonce -> 400')
+  eq(st7.challenge_consumed, 0, 'login invalid params no consume')
+
+  eq(make_auth_env({ initialized = false }):login({ username = 'a', password = 'p', nonce = 'n', state = 's' }).code, 409,
+    'login uninitialized -> 409')
+  eq(make_auth_env({ consume_fail = true }):login({ username = 'a', password = 'p', nonce = 'n', state = 's' }).code, 500,
+    'login consume db error -> 500')
+  eq(make_auth_env({ user_query_fail = true }):login({ username = 'a', password = 'p', nonce = 'n', state = 's' }).code, 500,
+    'login query db error -> 500')
+  eq(make_auth_env({ user = user, session_fail = true }):login({ username = 'alice', password = 'pw', nonce = 'n', state = 's' }).code, 500,
+    'login session insert error -> 500')
+
+  -- logout
+  local svc8, st8 = make_auth_env({ })
+  local or1 = svc8:logout('sid-raw')
+  eq(or1.code, 200, 'logout code')
+  eq(or1.data, true, 'logout data')
+  eq(st8.revoked, Crypto.sha256_hex('sid-raw'), 'logout revokes sid hash')
+  eq(or1.clear_cookies[1].name, Constants.COOKIE_SID, 'logout clears sid')
+  eq(or1.clear_cookies[1].path, '/', 'logout clear sid path')
+  local svc9, st9 = make_auth_env({ })
+  eq(svc9:logout(nil).code, 200, 'logout idempotent without sid')
+  check(st9.revoked == nil, 'logout no sid no revoke')
+
+  -- me
+  local me = svc8:me({
+    id = 1, username = 'admin', nickname = '管理员', avatar = '/a.png', email = 'a@b.c',
+    roles = { { id = 1, code = 'super_admin', name = '超级管理员' } },
+    permissions = { 'p1', 'p2' },
+    is_super = true,
+  })
+  eq(me.code, 200, 'me code')
+  eq(me.data.user.id, 1, 'me user id')
+  eq(me.data.user.roles[1].code, 'super_admin', 'me role code')
+  eq(#me.data.user.permissions, 2, 'me permissions')
+  eq(me.data.user.permissions[2], 'p2', 'me permission value')
+  eq(me.data.user.is_super, true, 'me is_super')
+  eq(getmetatable(me.data.user.roles), ccjson.Array, 'me roles array meta')
+  eq(getmetatable(me.data.user.permissions), ccjson.Array, 'me permissions array meta')
+end
+
+-- ── 7. Session ──────────────────────────────────────────────────────────
+do
+  local state = { renewed = nil, calls = { } }
+  local auth_repo = {
+    find_session_user = function (_, sid_hash)
+      state.calls[#state.calls + 1] = 'find_session_user'
+      if state.find_error then
+        return nil, state.find_error
+      end
+      if sid_hash == Crypto.sha256_hex('good') then
+        return { { id = 7, username = 'alice', nickname = 'A', avatar = '/a', email = 'a@b.c' } }
+      end
+      return { }
+    end,
+    renew_session = function (_, sid_hash, ttl)
+      state.renewed = { sid_hash = sid_hash, ttl = ttl }
+      if state.renew_error then
+        return nil, state.renew_error
+      end
+      return { affected_rows = 1 }
+    end,
+  }
+  local rbac = {
+    roles_by_user = function (_, user_id)
+      state.calls[#state.calls + 1] = 'roles_by_user'
+      if state.roles_error then
+        return nil, state.roles_error
+      end
+      if state.roles then
+        return state.roles
+      end
+      return { { id = 2, code = 'operator', name = '操作员', is_super = 0 } }
+    end,
+    all_permissions = function ()
+      state.calls[#state.calls + 1] = 'all_permissions'
+      return { { code = 'p:all1' }, { code = 'p:all2' }, { code = '' } }
+    end,
+    permissions_by_user = function (_, user_id)
+      state.calls[#state.calls + 1] = 'permissions_by_user'
+      return { { code = 'p:user1' } }
+    end,
+  }
+  local config = { session_ttl = 1800 }
+  local session = Session({ auth = auth_repo, rbac = rbac, config = config })
+
+  check(session:check_session(nil) == nil, 'check_session nil')
+  check(session:check_session('') == nil, 'check_session empty')
+  local user = session:check_session('good')
+  check(user ~= nil and user.id == 7, 'check_session valid user')
+  eq(user.sid_hash, Crypto.sha256_hex('good'), 'check_session sid hash')
+  eq(state.renewed.ttl, 1800, 'check_session renew ttl')
+  eq(state.renewed.sid_hash, Crypto.sha256_hex('good'), 'check_session renew sid hash')
+  check(session:check_session('bad') == nil, 'check_session invalid')
+
+  state.find_error = 'db down'
+  local uerr, err = session:check_session('good')
+  check(uerr == nil and err == 'db down', 'check_session db error')
+  state.find_error = nil
+
+  state.renew_error = 'renew fail'
+  check(session:check_session('good') ~= nil, 'check_session renew failure tolerated')
+  state.renew_error = nil
+
+  -- authenticate super
+  state.roles = { { id = 1, code = 'super_admin', name = '超管', is_super = 1 } }
+  local super = session:authenticate('good')
+  check(super ~= nil and super.is_super == true, 'authenticate super flag')
+  eq(super.permission_set['p:all1'], true, 'authenticate super permission set')
+  eq(#super.permissions, 2, 'authenticate super permissions')
+  eq(super.roles[1].code, 'super_admin', 'authenticate role')
+
+  -- authenticate normal
+  state.roles = nil
+  local normal = session:authenticate('good')
+  check(normal ~= nil and normal.is_super == false, 'authenticate normal flag')
+  eq(normal.permission_set['p:user1'], true, 'authenticate normal permission set')
+  eq(normal.permission_set['p:all1'], nil, 'authenticate normal no all permissions')
+
+  -- role query error
+  state.roles_error = 'rbac down'
+  local ruser, rerr = session:authenticate('good')
+  check(ruser == nil and rerr == 'rbac down', 'authenticate role query error')
+  state.roles_error = nil
+end
+
+-- ── 8. MenuService ──────────────────────────────────────────────────────
+do
+  local rows = {
+    { id = 1, parent_id = 0, code = 'sys', name = '系统', perm_type = 1, sort = 1, status = 1, visible = 1 },
+    { id = 2, parent_id = 1, code = 'sys:user', name = '用户', perm_type = 2, href = '/view/user', sort = 2, status = 1, visible = 1 },
+  }
+  local svc = MenuService({
+    rbac = {
+      menu_rows = function ()
+        return rows
+      end,
+    },
+  })
+  local r = svc:menu({ permission_set = { }, is_super = true })
+  eq(r.code, 200, 'menu service code')
+  eq(#r.data, 1, 'menu service roots')
+  eq(r.data[1].children[1].id, 2, 'menu service child')
+
+  local svc2 = MenuService({
+    rbac = {
+      menu_rows = function ()
+        return nil, 'db down'
+      end,
+    },
+  })
+  eq(svc2:menu({ permission_set = { }, is_super = true }).code, 500, 'menu service query error -> 500')
+end
+
+-- ── HTTP 测试替身 ───────────────────────────────────────────────────────
+local function new_server()
+  local s = { routes = { }, map = { } }
+  function s:use(path, handler)
+    self.routes[#self.routes + 1] = { path = path, handler = handler }
+    self.map[path] = handler
+  end
+  function s:enable_cors(opt)
+    self.cors = opt
+    return self
+  end
+  function s:enable_timing(origin)
+    self.timing = true
+    self.timing_origins = origin
+    return self
+  end
+  return s
+end
+
+local function new_res()
+  local r = { status = 200, headers = { }, cookies = { }, sent = false, body = nil }
+  function r:append(k, v)
+    self.headers[k] = v
+  end
+  function r:set_cookie(name, value, opt)
+    self.cookies[#self.cookies + 1] = { name = name, value = value, opt = opt }
+  end
+  function r:json(tab)
+    self.body = tab
+    self.headers['Content-Type'] = 'application/json; charset=utf-8'
+    self.sent = true
+  end
+  function r:throw(code, body)
+    self.status = code
+    self.body = body
+    self.sent = true
+  end
+  function r:html(html)
+    self.body = html
+    self.headers['Content-Type'] = 'text/html; charset=utf-8'
+    self.sent = true
+  end
+  function r:issend()
+    return self.sent
+  end
+  return r
+end
+
+local function new_req(opt)
+  opt = opt or { }
+  local headers = { }
+  for k, v in pairs(opt.headers or { }) do
+    headers[k] = v
+  end
+  local r = {
+    _method = opt.method or 'GET',
+    _path = opt.path or '/',
+    _headers = headers,
+    _body = opt.body,
+    _args = opt.args,
+    _ip = opt.ip or '127.0.0.1',
+  }
+  function r:get_method()
+    return self._method
+  end
+  function r:get_path()
+    return self._path
+  end
+  function r:get_header(key)
+    if key then
+      return self._headers[key]
+    end
+    return self._headers
+  end
+  function r:get_body()
+    return self._body
+  end
+  function r:get_args()
+    return self._args
+  end
+  function r:get_ip()
+    return self._ip
+  end
+  return r
+end
+
+local json_headers = {
+  ['X-Requested-With'] = 'XMLHttpRequest',
+  Host = '127.0.0.1:8080',
+  Origin = 'http://127.0.0.1:8080',
+}
+
+local function decode_body(res)
+  if type(res.body) == 'string' then
+    local ok, tab = pcall(ccjson.decode, res.body)
+    if ok and type(tab) == 'table' then
+      return tab
+    end
+  end
+  return nil
+end
+
+-- ── 9. Router ───────────────────────────────────────────────────────────
+do
+  local server = new_server()
+  local called = false
+  Router.json(server, '/t', { 'GET', 'POST' }, function (req, res, method)
+    called = true
+    Response.ok(res, { method = method })
+  end)
+
+  local res = new_res()
+  server.map['/t'](new_req({ method = 'DELETE', path = '/t' }), res)
+  eq(res.status, 405, 'router json 405')
+  eq(res.headers.Allow, 'GET, POST', 'router json Allow')
+  eq(decode_body(res).code, 405, 'router json 405 code')
+  check(called == false, 'router json 405 not called')
+
+  local res2 = new_res()
+  server.map['/t'](new_req({ method = 'GET', path = '/t' }), res2)
+  check(called == true, 'router json allowed method called')
+  eq(res2.body.data.method, 'GET', 'router json passes method')
+
+  local pserver = new_server()
+  Router.page(pserver, '/p', function (req, res)
+    Response.text(res, 200, 'ok')
+  end)
+  local pres = new_res()
+  pserver.map['/p'](new_req({ method = 'POST', path = '/p' }), pres)
+  eq(pres.status, 405, 'router page 405')
+  eq(pres.headers.Allow, 'GET', 'router page Allow')
+  eq(pres.body, 'Method Not Allowed', 'router page 405 text')
+
+  -- handler 异常 -> 500 JSON
+  local eserver = new_server()
+  Router.json(eserver, '/e', { 'GET' }, function ()
+    error('boom')
+  end)
+  local eres = new_res()
+  eserver.map['/e'](new_req({ method = 'GET', path = '/e' }), eres)
+  eq(eres.status, 500, 'router handler error -> 500')
+  eq(decode_body(eres).code, 500, 'router handler error json')
+
+  -- Security.check_post: 同源 / 可信跨源白名单 / 非白名单
+  local same_post = new_req({
+    method = 'POST', path = '/x',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://127.0.0.1:8080',
+    },
+  })
+  check(Security.check_post(same_post) == true, 'security same origin POST ok')
+
+  local cross_post = new_req({
+    method = 'POST', path = '/x',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://127.0.0.1:8000',
+    },
+  })
+  local cross_ok, cross_code = Security.check_post(cross_post)
+  check(cross_ok == false and cross_code == 403, 'security cross origin denied without whitelist')
+  check(Security.check_post(cross_post, { ['http://127.0.0.1:8000'] = true }) == true,
+    'security cross origin allowed by whitelist')
+
+  local cross_no_xrw = new_req({
+    method = 'POST', path = '/x',
+    headers = { Host = '127.0.0.1:8080', Origin = 'http://127.0.0.1:8000' },
+  })
+  check(Security.check_post(cross_no_xrw, { ['http://127.0.0.1:8000'] = true }) == false,
+    'security whitelist still requires X-Requested-With')
+
+  local other_cross = new_req({
+    method = 'POST', path = '/x',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://evil.example',
+    },
+  })
+  check(Security.check_post(other_cross, { ['http://127.0.0.1:8000'] = true }) == false,
+    'security non-whitelisted origin denied')
+end
+
+-- ── 10. Api 路由 ────────────────────────────────────────────────────────
+local function make_api_deps()
+  local calls = { }
+  local results = { }
+  local deps = {
+    bootstrap = {
+      init_status = function ()
+        calls.init_status = (calls.init_status or 0) + 1
+        return results.init_status or Result.ok({ initialized = false })
+      end,
+      init_admin = function (_, body)
+        calls.init_admin = body
+        return results.init_admin or Result.ok({ username = body.username })
+      end,
+    },
+    auth = {
+      login_init = function ()
+        calls.login_init = (calls.login_init or 0) + 1
+        return results.login_init or Result.ok({ nonce = 'n' })
+      end,
+      login = function (_, input)
+        calls.login = input
+        return results.login or Result.ok({ })
+      end,
+      me = function (_, user)
+        calls.me = user
+        return Result.ok({ user = { id = user.id } })
+      end,
+      logout = function (_, sid)
+        calls.logout = { sid = sid }
+        return Result.ok(true)
+      end,
+    },
+    menu = {
+      menu = function (_, user)
+        calls.menu = user
+        return Result.ok({ })
+      end,
+    },
+    guard = {
+      require_auth = function (_, req, res)
+        calls.require_auth = (calls.require_auth or 0) + 1
+        if results.auth_error then
+          Response.fail(res, results.auth_error, '未登录或登录已过期')
+          return nil
+        end
+        if results.auth_user == nil then
+          Response.fail(res, 401, '未登录或登录已过期')
+          return nil
+        end
+        return results.auth_user
+      end,
+    },
+  }
+  return deps, calls, results
+end
+
+do
+  local deps, calls, results = make_api_deps()
+  local server = new_server()
+  Api.register(server, deps)
+
+  -- 路由完整
+  local expect_paths = {
+    '/api/admin/init', '/api/admin/login-init', '/api/admin/login',
+    '/api/admin/logout', '/api/admin/me', '/api/admin/menu',
+  }
+  for i = 1, #expect_paths do
+    check(server.map[expect_paths[i]] ~= nil, 'api route registered: ' .. expect_paths[i])
+  end
+
+  -- GET /init
+  local res = new_res()
+  server.map['/api/admin/init'](new_req({ method = 'GET', path = '/api/admin/init' }), res)
+  eq(calls.init_status, 1, 'api init GET calls bootstrap')
+  eq(res.status, 200, 'api init GET status')
+  eq(res.body.code, 200, 'api init GET body code')
+  eq(res.body.success, true, 'api init GET success')
+  eq(res.body.data.initialized, false, 'api init GET data')
+  eq(res.headers['Cache-Control'], 'no-store', 'api response security header')
+
+  -- POST /init 校验来源
+  local bad_res = new_res()
+  server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{"initToken":"tok","username":"admin","password":"pw"}',
+    headers = { Host = '127.0.0.1:8080' },
+  }), bad_res)
+  eq(bad_res.status, 403, 'api init POST missing XRW -> 403')
+  check(calls.init_admin == nil, 'api init POST rejected before service')
+
+  local evil_res = new_res()
+  server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{"initToken":"tok","username":"admin","password":"pw"}',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://evil.example',
+    },
+  }), evil_res)
+  eq(evil_res.status, 403, 'api init POST cross origin -> 403')
+
+  local bad_json_res = new_res()
+  server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{not json',
+    headers = json_headers,
+  }), bad_json_res)
+  eq(bad_json_res.status, 400, 'api init POST bad json -> 400')
+
+  local post_res = new_res()
+  server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{"initToken":"tok","username":"admin","password":"pw"}',
+    headers = json_headers,
+  }), post_res)
+  eq(post_res.status, 200, 'api init POST status')
+  check(calls.init_admin ~= nil and calls.init_admin.username == 'admin', 'api init POST passes body')
+  eq(post_res.body.data.username, 'admin', 'api init POST response')
+
+  local put_res = new_res()
+  server.map['/api/admin/init'](new_req({ method = 'PUT', path = '/api/admin/init' }), put_res)
+  eq(put_res.status, 405, 'api init PUT -> 405')
+  eq(put_res.headers.Allow, 'GET, POST', 'api init PUT Allow')
+
+  -- login-init
+  local li_res = new_res()
+  server.map['/api/admin/login-init'](new_req({ method = 'GET', path = '/api/admin/login-init' }), li_res)
+  eq(calls.login_init, 1, 'api login-init calls service')
+  eq(li_res.status, 200, 'api login-init status')
+  eq(li_res.body.data.nonce, 'n', 'api login-init data')
+
+  -- login
+  results.login = Result.ok({ }, {
+    { name = Constants.COOKIE_SID, value = 'sid123', opt = { path = '/', ['max-age'] = 7200 } },
+  }, {
+    { name = Constants.COOKIE_STATE, path = Constants.COOKIE_STATE_PATH },
+  })
+  local login_res = new_res()
+  server.map['/api/admin/login'](new_req({
+    method = 'POST', path = '/api/admin/login',
+    body = '{"username":"u","password":"p","nonce":"n"}',
+    ip = '9.9.9.9',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://127.0.0.1:8080',
+      ['User-Agent'] = 'TestUA',
+      Cookie = 'lula_admin_login_state=st123',
+    },
+  }), login_res)
+  eq(login_res.status, 200, 'api login status')
+  check(calls.login ~= nil, 'api login calls service')
+  eq(calls.login.username, 'u', 'api login username')
+  eq(calls.login.password, 'p', 'api login password')
+  eq(calls.login.nonce, 'n', 'api login nonce')
+  eq(calls.login.state, 'st123', 'api login reads state cookie')
+  eq(calls.login.ip, '9.9.9.9', 'api login ip')
+  eq(calls.login.user_agent, 'TestUA', 'api login user agent')
+  eq(#login_res.cookies, 2, 'api login writes set/clear cookies')
+  eq(login_res.cookies[1].name, Constants.COOKIE_SID, 'api login set sid cookie')
+  eq(login_res.cookies[1].value, 'sid123', 'api login sid cookie value')
+  eq(login_res.cookies[2].name, Constants.COOKIE_STATE, 'api login clear state cookie')
+  eq(login_res.cookies[2].opt['max-age'], 0, 'api login clear state max-age')
+
+  -- login 未校验来源
+  local login_bad = new_res()
+  server.map['/api/admin/login'](new_req({
+    method = 'POST', path = '/api/admin/login',
+    body = '{"username":"u","password":"p","nonce":"n"}',
+    headers = { Host = '127.0.0.1:8080' },
+  }), login_bad)
+  eq(login_bad.status, 403, 'api login without XRW -> 403')
+
+  -- logout
+  local logout_res = new_res()
+  server.map['/api/admin/logout'](new_req({
+    method = 'POST', path = '/api/admin/logout',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://127.0.0.1:8080',
+      Cookie = 'lula_admin_sid=sid-abc',
+    },
+  }), logout_res)
+  eq(logout_res.status, 200, 'api logout status')
+  eq(calls.logout.sid, 'sid-abc', 'api logout passes sid')
+
+  local logout_bad = new_res()
+  server.map['/api/admin/logout'](new_req({
+    method = 'POST', path = '/api/admin/logout',
+    headers = { Host = '127.0.0.1:8080' },
+  }), logout_bad)
+  eq(logout_bad.status, 403, 'api logout without XRW -> 403')
+
+  -- me
+  local me_res = new_res()
+  server.map['/api/admin/me'](new_req({ method = 'GET', path = '/api/admin/me' }), me_res)
+  eq(me_res.status, 401, 'api me unauthorized -> 401')
+  check(calls.me == nil, 'api me unauthorized skips service')
+
+  results.auth_user = { id = 5, username = 'alice' }
+  local me_res2 = new_res()
+  server.map['/api/admin/me'](new_req({ method = 'GET', path = '/api/admin/me' }), me_res2)
+  eq(me_res2.status, 200, 'api me authorized status')
+  eq(calls.me.id, 5, 'api me passes user_ctx')
+  eq(me_res2.body.data.user.id, 5, 'api me response')
+
+  -- menu
+  results.auth_error = 401
+  local menu_res = new_res()
+  server.map['/api/admin/menu'](new_req({ method = 'GET', path = '/api/admin/menu' }), menu_res)
+  eq(menu_res.status, 401, 'api menu unauthorized -> 401')
+  check(calls.menu == nil, 'api menu unauthorized skips service')
+
+  results.auth_error = nil
+  results.auth_user = { id = 5, username = 'alice' }
+  local menu_res2 = new_res()
+  server.map['/api/admin/menu'](new_req({ method = 'GET', path = '/api/admin/menu' }), menu_res2)
+  eq(menu_res2.status, 200, 'api menu authorized status')
+  eq(calls.menu.id, 5, 'api menu passes user_ctx')
+
+  -- 可信跨源白名单 (Api deps.allowed_origins)
+  local cors_deps, cors_calls = make_api_deps()
+  cors_deps.allowed_origins = { ['http://127.0.0.1:8000'] = true }
+  local cors_server = new_server()
+  Api.register(cors_server, cors_deps)
+  local cors_res = new_res()
+  cors_server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{"initToken":"tok","username":"admin","password":"pw"}',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://127.0.0.1:8000',
+    },
+  }), cors_res)
+  eq(cors_res.status, 200, 'api whitelisted origin POST status')
+  check(cors_calls.init_admin ~= nil and cors_calls.init_admin.username == 'admin',
+    'api whitelisted origin POST reaches service')
+  local cors_bad = new_res()
+  cors_server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{"initToken":"tok","username":"admin","password":"pw"}',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://evil.example',
+    },
+  }), cors_bad)
+  eq(cors_bad.status, 403, 'api non-whitelisted origin POST denied')
+end
+
+-- ── 11. Pages 页面路由 + 真实 Guard ────────────────────────────────────
+local function make_pages_server(opt)
+  opt = opt or { }
+  local state = { check_calls = 0 }
+  local bootstrap = {
+    init_status = function ()
+      if opt.bootstrap_error then
+        return Result.fail(500, '服务器内部错误')
+      end
+      return Result.ok({
+        initialized = opt.initialized ~= false,
+        init_token_configured = true,
+      })
+    end,
+  }
+  local session = {
+    check_session = function (_, sid)
+      state.check_calls = state.check_calls + 1
+      if opt.session_error then
+        return nil, opt.session_error
+      end
+      if sid == 'good' then
+        return { id = 1, username = 'alice' }
+      end
+      return nil
+    end,
+    authenticate = function ()
+      return nil
+    end,
+  }
+  local config = { session_ttl = 7200, web_root = './web' }
+  local guard = Guard({ session = session, bootstrap = bootstrap, config = config })
+  local server = new_server()
+  Pages.register(server, {
+    bootstrap = bootstrap,
+    guard = guard,
+    config = config,
+    web_root = opt.web_root or './web',
+  })
+  return server, state
+end
+
+do
+  -- 未初始化: 入口统一跳 /init.html
+  local server = make_pages_server({ initialized = false })
+  for _, path in ipairs({ '/', '/index.html', '/login.html' }) do
+    local res = new_res()
+    server.map[path](new_req({ method = 'GET', path = path }), res)
+    eq(res.status, 302, 'uninitialized ' .. path .. ' redirect status')
+    eq(res.headers.Location, '/init.html', 'uninitialized ' .. path .. ' redirect location')
+  end
+  local init_res = new_res()
+  server.map['/init.html'](new_req({ method = 'GET', path = '/init.html' }), init_res)
+  eq(init_res.status, 200, 'uninitialized init.html status')
+  check(type(init_res.body) == 'string' and #init_res.body > 0, 'uninitialized init.html body')
+  eq(init_res.headers['Content-Type'], 'text/html; charset=utf-8', 'init.html content type')
+
+  -- 已初始化: 未登录
+  local server2, state2 = make_pages_server({ initialized = true })
+  local idx_res = new_res()
+  server2.map['/'](new_req({ method = 'GET', path = '/' }), idx_res)
+  eq(idx_res.status, 302, 'initialized anonymous / redirect')
+  eq(idx_res.headers.Location, '/login.html?redirect=%2F', 'initialized anonymous / redirect location')
+  check(state2.check_calls == 1, 'index page checks session')
+  check(#idx_res.cookies == 1 and idx_res.cookies[1].name == Constants.COOKIE_SID
+    and idx_res.cookies[1].opt['max-age'] == 0, 'anonymous index clears sid cookie')
+
+  local login_res = new_res()
+  server2.map['/login.html'](new_req({ method = 'GET', path = '/login.html' }), login_res)
+  eq(login_res.status, 200, 'login page anonymous status')
+  check(type(login_res.body) == 'string' and #login_res.body > 0, 'login page body')
+
+  -- 已初始化: 已登录
+  local idx_auth = new_res()
+  server2.map['/'](new_req({
+    method = 'GET', path = '/', headers = { Cookie = 'lula_admin_sid=good' },
+  }), idx_auth)
+  eq(idx_auth.status, 200, 'authenticated index status')
+  check(type(idx_auth.body) == 'string' and #idx_auth.body > 0, 'authenticated index body')
+  eq(idx_auth.cookies[1].name, Constants.COOKIE_SID, 'authenticated index renews cookie')
+  eq(idx_auth.cookies[1].value, 'good', 'authenticated index cookie value')
+  eq(idx_auth.cookies[1].opt['max-age'], 7200, 'authenticated index cookie ttl')
+
+  local login_auth = new_res()
+  server2.map['/login.html'](new_req({
+    method = 'GET', path = '/login.html', headers = { Cookie = 'lula_admin_sid=good' },
+  }), login_auth)
+  eq(login_auth.status, 302, 'authenticated login.html redirects')
+  eq(login_auth.headers.Location, '/', 'authenticated login.html location')
+
+  local init_auth = new_res()
+  server2.map['/init.html'](new_req({ method = 'GET', path = '/init.html' }), init_auth)
+  eq(init_auth.status, 302, 'initialized init.html redirects')
+  eq(init_auth.headers.Location, '/login.html', 'initialized init.html location')
+
+  -- 页面 405
+  local p405 = new_res()
+  server2.map['/login.html'](new_req({ method = 'POST', path = '/login.html' }), p405)
+  eq(p405.status, 405, 'login page POST -> 405')
+  eq(p405.headers.Allow, 'GET', 'login page POST Allow')
+  eq(p405.body, 'Method Not Allowed', 'login page POST body')
+
+  -- 会话查询失败 -> 500
+  local err_server = make_pages_server({ initialized = true, session_error = 'db down' })
+  local err_res = new_res()
+  err_server.map['/'](new_req({ method = 'GET', path = '/' }), err_res)
+  eq(err_res.status, 500, 'page session db error -> 500')
+  eq(err_res.body, '服务器内部错误', 'page session db error text')
+
+  -- 初始化状态失败 -> 500
+  local bs_server = make_pages_server({ bootstrap_error = true })
+  local bs_res = new_res()
+  bs_server.map['/'](new_req({ method = 'GET', path = '/' }), bs_res)
+  eq(bs_res.status, 500, 'page init status error -> 500')
+
+  -- 页面缺失 -> 404
+  local miss_server = make_pages_server({ initialized = false, web_root = './web_missing_dir' })
+  local miss_res = new_res()
+  miss_server.map['/init.html'](new_req({ method = 'GET', path = '/init.html' }), miss_res)
+  eq(miss_res.status, 404, 'missing page -> 404')
+  eq(miss_res.body, '页面不存在', 'missing page text')
+end
+
+-- ── 12. 组合根 App + fake db 全链路 ─────────────────────────────────────
+local function new_fake_db()
+  local db = {
+    initialized = false,
+    committed = false,
+    user_id = 42,
+    executes = { },
+  }
+  function db:query(sql, ...)
+    self.queries = self.queries or { }
+    self.queries[#self.queries + 1] = sql
+    if sql:find('FROM lula_admin_meta', 1, true) then
+      if self.initialized then
+        return { { lula_value = '2024-01-01T00:00:00Z' } }
+      end
+      return { }
+    end
+    if sql:find('FROM lula_admin_user WHERE username', 1, true) then
+      if self.user then
+        return { self.user }
+      end
+      return { }
+    end
+    if sql:find('FROM lula_admin_session s', 1, true) then
+      if self.session_user then
+        return { self.session_user }
+      end
+      return { }
+    end
+    if sql:find('lula_admin_user_role', 1, true) and sql:find('is_super', 1, true) then
+      return { { id = 1, code = 'super_admin', name = '超管', is_super = 1 } }
+    end
+    if sql:find('lula_admin_role_permission', 1, true) then
+      return { { code = 'perm:user' } }
+    end
+    if sql:find('SELECT code FROM lula_admin_permission WHERE status = 1', 1, true) then
+      return { { code = 'perm:all' } }
+    end
+    if sql:find('perm_type IN (1, 2)', 1, true) then
+      return { }
+    end
+    return { }
+  end
+  function db:execute(sql, ...)
+    self.executes[#self.executes + 1] = sql
+    if sql:find('INSERT INTO lula_admin_meta', 1, true) then
+      if self.initialized then
+        return nil, '{"errcode":"1062","sqlstate":"23000","severity":"ERROR","info":"Duplicate entry"}'
+      end
+      self.initialized = true
+      return { affected_rows = 1 }
+    end
+    if sql:find('INSERT INTO lula_admin_user ', 1, true) then
+      return { affected_rows = 1, last_insertid = self.user_id }
+    end
+    return { affected_rows = 1 }
+  end
+  function db:transaction(fn)
+    local self_db = self
+    local committed = false
+    local prev_initialized = self_db.initialized
+    local tx = {
+      execute = function (_, sql, ...)
+        return self_db:execute(sql, ...)
+      end,
+      commit = function ()
+        committed = true
+        self_db.committed = true
+      end,
+    }
+    local ok, err = pcall(fn, tx)
+    if not ok then
+      if not committed then
+        self_db.initialized = prev_initialized
+      end
+      return nil, tostring(err)
+    end
+    if not committed then
+      self_db.initialized = prev_initialized
+      return false, 'transaction rolled back: fn returned without commit'
+    end
+    return true
+  end
+  function db:is_duplicate_error(err)
+    return type(err) == 'string' and err:find('1062', 1, true) ~= nil
+  end
+  return db
+end
+
+do
+  local cfg = Config()
+  cfg.init_token = 'tok'
+  cfg.web_root = './web'
+  local fake_password = {
+    hash = function (_, pw)
+      return 'hashed:' .. pw
+    end,
+    verify = function (_, pw, stored)
+      return stored == 'hashed:' .. pw
+    end,
+    dummy_verify = function ()
+      return false
+    end,
+  }
+  local db = new_fake_db()
+  local app = Admin({ config = cfg, db = db, password = fake_password })
+  local server = new_server()
+  app:register(server)
+  check(server.cors == nil, 'app cors disabled when origins empty')
+
+  for _, path in ipairs({
+    '/api/admin/init', '/api/admin/login-init', '/api/admin/login',
+    '/api/admin/logout', '/api/admin/me', '/api/admin/menu',
+    '/', '/index.html', '/login.html', '/init.html',
+  }) do
+    check(server.map[path] ~= nil, 'app route registered: ' .. path)
+  end
+
+  -- 初始化状态: uninitialized
+  local res = new_res()
+  server.map['/api/admin/init'](new_req({ method = 'GET', path = '/api/admin/init' }), res)
+  eq(res.status, 200, 'app init GET status')
+  eq(res.body.data.initialized, false, 'app init GET uninitialized')
+
+  -- 初始化: 成功
+  local post_res = new_res()
+  server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{"initToken":"tok","username":"admin","password":"pw"}',
+    headers = json_headers,
+  }), post_res)
+  eq(post_res.status, 200, 'app init POST status')
+  eq(post_res.body.data.username, 'admin', 'app init POST username')
+  eq(db.initialized, true, 'app init POST marks initialized')
+  eq(db.committed, true, 'app init POST commits transaction')
+
+  -- 初始化: 重复 -> 409
+  local dup_res = new_res()
+  server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{"initToken":"tok","username":"admin","password":"pw"}',
+    headers = json_headers,
+  }), dup_res)
+  eq(dup_res.status, 409, 'app init duplicate -> 409')
+  eq(decode_body(dup_res).msg, '系统已初始化', 'app init duplicate msg')
+
+  -- 登录 challenge + 登录 + me + menu 全链路
+  local li_res = new_res()
+  server.map['/api/admin/login-init'](new_req({ method = 'GET', path = '/api/admin/login-init' }), li_res)
+  eq(li_res.status, 200, 'app login-init status')
+  local nonce = li_res.body.data.nonce
+  check(type(nonce) == 'string' and #nonce == 64, 'app login-init nonce')
+  check(#li_res.cookies == 1 and li_res.cookies[1].name == Constants.COOKIE_STATE, 'app login-init state cookie')
+  local state_cookie = li_res.cookies[1].value
+
+  db.user = { id = 42, username = 'admin', password_hash = 'hashed:pw', status = 1 }
+  local login_res = new_res()
+  server.map['/api/admin/login'](new_req({
+    method = 'POST', path = '/api/admin/login',
+    body = ccjson.encode({ username = 'admin', password = 'pw', nonce = nonce }),
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://127.0.0.1:8080',
+      ['User-Agent'] = 'TestUA',
+      Cookie = 'lula_admin_login_state=' .. state_cookie,
+    },
+  }), login_res)
+  eq(login_res.status, 200, 'app login status')
+  eq(#login_res.cookies, 2, 'app login sets sid and clears state')
+  local sid_cookie = login_res.cookies[1].value
+  check(type(sid_cookie) == 'string' and #sid_cookie == 64, 'app login sid cookie')
+  eq(login_res.cookies[2].opt['max-age'], 0, 'app login clears state cookie')
+
+  db.session_user = { user_id = 42, id = 42, username = 'admin', nickname = '管理员', avatar = '', email = 'a@b.c' }
+  local me_res = new_res()
+  server.map['/api/admin/me'](new_req({
+    method = 'GET', path = '/api/admin/me',
+    headers = { Cookie = 'lula_admin_sid=' .. sid_cookie },
+  }), me_res)
+  eq(me_res.status, 200, 'app me status')
+  eq(me_res.body.data.user.username, 'admin', 'app me username')
+  eq(me_res.body.data.user.is_super, true, 'app me is_super')
+  eq(me_res.body.data.user.permissions[1], 'perm:all', 'app me permissions')
+  check(#me_res.cookies >= 1 and me_res.cookies[#me_res.cookies].name == Constants.COOKIE_SID,
+    'app me renews sid cookie')
+
+  local menu_res = new_res()
+  server.map['/api/admin/menu'](new_req({
+    method = 'GET', path = '/api/admin/menu',
+    headers = { Cookie = 'lula_admin_sid=' .. sid_cookie },
+  }), menu_res)
+  eq(menu_res.status, 200, 'app menu status')
+  check(type(menu_res.body.data) == 'table', 'app menu data is table')
+
+  local logout_res = new_res()
+  server.map['/api/admin/logout'](new_req({
+    method = 'POST', path = '/api/admin/logout',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://127.0.0.1:8080',
+      Cookie = 'lula_admin_sid=' .. sid_cookie,
+    },
+  }), logout_res)
+  eq(logout_res.status, 200, 'app logout status')
+  eq(logout_res.cookies[1].name, Constants.COOKIE_SID, 'app logout clears sid')
+  eq(logout_res.cookies[1].opt['max-age'], 0, 'app logout cookie max-age 0')
+
+  -- CORS 配置: 仅白名单 Origin 放行, CORS 与 POST 来源校验共用同一白名单
+  local cors_cfg = Config()
+  cors_cfg.init_token = 'tok'
+  cors_cfg.cors.origins = { 'http://127.0.0.1:8000' }
+  local cors_db = new_fake_db()
+  local cors_app = Admin({ config = cors_cfg, db = cors_db, password = fake_password })
+  local cors_server = new_server()
+  cors_app:register(cors_server)
+  check(cors_server.cors ~= nil, 'app enables cors when origins configured')
+  if cors_server.cors then
+    eq(#cors_server.cors.origin, 1, 'app cors origin count')
+    eq(cors_server.cors.origin[1], 'http://127.0.0.1:8000', 'app cors origin')
+    eq(cors_server.cors.credentials, true, 'app cors credentials')
+    local cors_methods = table.concat(cors_server.cors.methods, ', ')
+    check(cors_methods:find('OPTIONS', 1, true) ~= nil, 'app cors allows OPTIONS preflight')
+    local cors_headers = table.concat(cors_server.cors.headers, ', ')
+    check(cors_headers:find('X-Requested-With', 1, true) ~= nil, 'app cors allows X-Requested-With')
+  end
+  local cors_ok_res = new_res()
+  cors_server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{"initToken":"tok","username":"admin","password":"pw"}',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://127.0.0.1:8000',
+    },
+  }), cors_ok_res)
+  eq(cors_ok_res.status, 200, 'app whitelisted origin init POST status')
+  local cors_bad_res = new_res()
+  cors_server.map['/api/admin/init'](new_req({
+    method = 'POST', path = '/api/admin/init',
+    body = '{"initToken":"tok","username":"admin","password":"pw"}',
+    headers = {
+      ['X-Requested-With'] = 'XMLHttpRequest',
+      Host = '127.0.0.1:8080',
+      Origin = 'http://evil.example',
+    },
+  }), cors_bad_res)
+  eq(cors_bad_res.status, 403, 'app non-whitelisted origin init POST denied')
+end
+
+-- ── 13. 请求级 Server-Timing (Timing 上下文) ──────────────────────────────
+do
+  Timing.set_enabled(false)
+  check(Timing.is_enabled() == false, 'timing: disabled initially')
+
+  local rec = { }
+  local fake_timing_res = {
+    set_timing_callback = function (_, name, cb)
+      return function ()
+        cb()
+        rec[#rec + 1] = name
+      end
+    end,
+  }
+
+  local disabled_calls = 0
+  local disabled_res = {
+    set_timing_callback = function ()
+      disabled_calls = disabled_calls + 1
+      error('timing callback should not be called when disabled')
+    end,
+  }
+  local t_off = Timing.for_request(disabled_res)
+  eq(t_off:run('nosql_find', function (v) return v * 2 end, 21), 42, 'timing: disabled run result')
+  eq(disabled_calls, 0, 'timing: disabled skips framework callback')
+
+  Timing.set_enabled(true)
+  check(Timing.is_enabled() == true, 'timing: enabled flag')
+  local t_on = Timing.for_request(fake_timing_res)
+  local a, b = t_on:run('nosql_find', function (m, n) return m + n, m * n end, 2, 5)
+  eq(a, 7, 'timing: run returns first value')
+  eq(b, 10, 'timing: run returns second value')
+  eq(#rec, 1, 'timing: one entry recorded')
+  eq(rec[1], 'nosql_find', 'timing: recorded name')
+
+  local t_fallback = Timing.for_request({ })
+  eq(t_fallback:run('x', function () return 'ok' end), 'ok', 'timing: unsupported res falls back to noop')
+
+  -- Router.json 向 handler 传入 timing 上下文
+  local routes = { }
+  local fake_router_server = {
+    use = function (_, path, fn)
+      routes[path] = fn
+    end,
+  }
+  local seen_timing = nil
+  Router.json(fake_router_server, '/api/t', { 'GET' }, function (req, res, method, timing)
+    seen_timing = timing
+    local v = timing:run('service', function () return 123 end)
+    Response.ok(res, { v = v })
+  end)
+  local rres = new_res()
+  rres.set_timing_callback = fake_timing_res.set_timing_callback
+  routes['/api/t'](new_req({ method = 'GET', path = '/api/t' }), rres)
+  check(seen_timing ~= nil and type(seen_timing.run) == 'function', 'timing: Router.json passes context')
+  eq(rres.status, 200, 'timing: router timing handler status')
+  eq(#rec, 2, 'timing: router timing entry recorded')
+  eq(rec[2], 'service', 'timing: router timing entry name')
+
+  -- Router.page 同样传入 timing 上下文
+  local page_routes = { }
+  local fake_page_server = {
+    use = function (_, path, fn)
+      page_routes[path] = fn
+    end,
+  }
+  local page_timing = nil
+  Router.page(fake_page_server, '/p', function (req, res, timing)
+    page_timing = timing
+    Response.text(res, 200, 'ok')
+  end)
+  local pres = new_res()
+  page_routes['/p'](new_req({ method = 'GET', path = '/p' }), pres)
+  check(page_timing ~= nil and type(page_timing.run) == 'function', 'timing: Router.page passes context')
+
+  -- App:register 按配置开启 enable_timing / Timing 全局开关
+  local timing_server = new_server()
+  local timing_cfg = Config()
+  timing_cfg.init_token = 'tok'
+  timing_cfg.web_root = './web'
+  timing_cfg.http.timing = true
+  timing_cfg.http.timing_origins = { 'http://127.0.0.1:8000' }
+  local timing_app = Admin({ config = timing_cfg, db = new_fake_db(), password = fake_password })
+  timing_app:register(timing_server)
+  eq(timing_server.timing, true, 'timing: App.register enables httpd timing')
+  eq(timing_server.timing_origins[1], 'http://127.0.0.1:8000', 'timing: App.register passes origins')
+  eq(Timing.is_enabled(), true, 'timing: App.register enables Timing')
+
+  local off_server = new_server()
+  local off_cfg = Config()
+  off_cfg.init_token = 'tok'
+  off_cfg.web_root = './web'
+  local off_app = Admin({ config = off_cfg, db = new_fake_db(), password = fake_password })
+  off_app:register(off_server)
+  eq(off_server.timing, nil, 'timing: App.register leaves httpd timing off by default')
+  eq(Timing.is_enabled(), false, 'timing: App.register disables Timing by default')
+
+  Timing.set_enabled(false)
+end
+
+print(string.format('admin_test: %d passed, %d failed', passed, failed))
+if not _G.__LULA_ADMIN_TEST_EMBEDDED then
+  os.exit(failed > 0 and 1 or 0)
+end
+return passed, failed

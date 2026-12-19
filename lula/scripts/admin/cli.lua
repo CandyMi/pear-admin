@@ -1,0 +1,184 @@
+-- lula/scripts/admin/cli.lua — lula_admin 跨平台 CLI 入口 (脚手架 / 运维子命令)
+--
+-- 由 lula 宿主运行: <lula> scripts/admin/cli.lua <command> [options]
+-- 宿主把 argv 经 ... 传入 (没有 arg 全局表), 入口最后必须显式 os.exit (宿主事件循环不会自行结束)。
+-- 子命令实现位于同目录 cli/<command>.lua, 公共模块位于 cli/{args,path,fs,env}.lua。
+-- 最低骨架要求: lula 宿主支持参数透传 (...)。
+-- 用法: cli.lua --help / cli.lua <command> --help
+
+local function script_path()
+  local info = debug and debug.getinfo and debug.getinfo(1, 'S')
+  local source = info and info.source or ''
+  if source:sub(1, 1) == '@' then
+    source = source:sub(2)
+  end
+  if source == '' then
+    return nil
+  end
+  source = source:gsub('\\', '/')
+  if source:sub(1, 1) ~= '/' and not source:match('^%a:/') then
+    local ok, ccfs = pcall(require, 'ccfs')
+    if ok and ccfs and type(ccfs.currentdir) == 'function' then
+      local cwd = ccfs.currentdir()
+      if type(cwd) == 'string' and cwd ~= '' then
+        source = cwd:gsub('\\', '/') .. '/' .. source
+      end
+    end
+  end
+  return source
+end
+
+local script = script_path()
+local cli_dir = script and script:match('^(.*)/[^/]+$') or '.'
+if script then
+  package.path = cli_dir .. '/?.lua;' .. cli_dir .. '/?/init.lua;' .. package.path
+end
+
+local Args = require 'cli.args'
+local Path = require 'cli.path'
+local Fs = require 'cli.fs'
+local Env = require 'cli.env'
+
+local COMMANDS = { 'init', 'sync', 'link', 'web', 'test', 'run', 'doctor' }
+
+local function fail(msg, code)
+  io.stderr:write('[lula_admin cli] ' .. tostring(msg) .. '\n')
+  os.exit(code or 1)
+end
+
+local function load_command(name)
+  local ok, mod = pcall(require, 'cli.' .. name)
+  if not ok then
+    fail('加载子命令失败 (' .. name .. '): ' .. tostring(mod), 1)
+  end
+  return mod
+end
+
+local function overview(exe)
+  local lines = {
+    'lula_admin cli — runtime 脚手架/运维命令 (跨平台)',
+    '',
+    '用法: ' .. exe .. ' scripts/admin/cli.lua <command> [options]',
+    '',
+    '命令:',
+  }
+  for i = 1, #COMMANDS do
+    local name = COMMANDS[i]
+    local ok, mod = pcall(require, 'cli.' .. name)
+    local summary = (ok and type(mod) == 'table' and mod.summary) or ''
+    lines[#lines + 1] = string.format('  %-8s %s', name, summary)
+  end
+  lines[#lines + 1] = ''
+  lines[#lines + 1] = '全局选项:'
+  lines[#lines + 1] = '  --debug             出错时输出完整堆栈'
+  lines[#lines + 1] = '  -h, --help          显示帮助'
+  lines[#lines + 1] = ''
+  lines[#lines + 1] = '示例:'
+  lines[#lines + 1] = '  ' .. exe .. ' scripts/admin/cli.lua init --runtime <runtime> --src <admin源码>'
+  lines[#lines + 1] = '  ' .. exe .. ' scripts/admin/cli.lua sync --src <admin源码> --runtime <runtime>'
+  lines[#lines + 1] = '  ' .. exe .. ' scripts/admin/cli.lua test'
+  lines[#lines + 1] = '  ' .. exe .. ' scripts/admin/cli.lua run'
+  return table.concat(lines, '\n')
+end
+
+local function collect_args(...)
+  local n = select('#', ...)
+  local out = { }
+  for i = 1, n do
+    out[i] = select(i, ...)
+  end
+  return out
+end
+
+local function main(...)
+  local argv = collect_args(...)
+  local platform = (jit and jit.os) or 'Unknown'
+  local cwd = Fs.currentdir() or Path.normalize('.')
+  local exe = Path.exe_name('lula', platform)
+
+  -- 全局 --debug (在 -- 之前剥离)
+  local debug_mode = false
+  do
+    local clean = { }
+    local after = false
+    for i = 1, #argv do
+      local a = argv[i]
+      if not after and a == '--debug' then
+        debug_mode = true
+      else
+        clean[#clean + 1] = a
+        if a == '--' then
+          after = true
+        end
+      end
+    end
+    argv = clean
+  end
+
+  if #argv == 0 or argv[1] == '-h' or argv[1] == '--help' or argv[1] == 'help' then
+    local target = argv[1] == 'help' and argv[2] or nil
+    if target then
+      print(Args.render_help(target, load_command(target)))
+    else
+      print(overview(exe))
+    end
+    os.exit(0)
+  end
+
+  local name = table.remove(argv, 1)
+  if name:sub(1, 1) == '-' then
+    fail('未知命令或选项: ' .. name .. ' (运行 cli.lua --help 查看用法)', 2)
+  end
+  if not name:match('^[%w_%-]+$') then
+    fail('非法命令名: ' .. tostring(name), 2)
+  end
+  local cmd
+  do
+    local ok, mod = pcall(require, 'cli.' .. name)
+    if ok and type(mod) == 'table' and type(mod.run) == 'function' then
+      cmd = mod
+    end
+  end
+  if not cmd then
+    fail('未知命令: ' .. name .. ' (可用: ' .. table.concat(COMMANDS, ', ') .. ')', 2)
+  end
+
+  local ctx = {
+    platform = platform,
+    cwd = cwd,
+    env = Env.getenvironments(),
+    cli_dir = cli_dir,
+    script = script,
+    debug = debug_mode,
+  }
+  local pok, opts, rest = pcall(Args.parse, argv, cmd.options)
+  if not pok then
+    io.stderr:write('[lula_admin cli] ' .. tostring(opts) .. '\n')
+    io.stderr:write(Args.render_help(name, cmd) .. '\n')
+    os.exit(2)
+  end
+  if opts.help then
+    print(Args.render_help(name, cmd))
+    os.exit(0)
+  end
+  if rest and #rest > 0 then
+    io.stderr:write('[lula_admin cli] 多余的位置参数: ' .. table.concat(rest, ' ') .. '\n')
+    os.exit(2)
+  end
+
+  local rok, code = xpcall(function ()
+    return cmd.run(ctx, opts)
+  end, debug.traceback)
+  if not rok then
+    local msg = tostring(code)
+    if debug_mode then
+      io.stderr:write(msg .. '\n')
+    else
+      io.stderr:write('[lula_admin cli] ' .. (msg:match('^[^\n]*') or msg) .. '\n')
+    end
+    os.exit(1)
+  end
+  os.exit(tonumber(code) or 0)
+end
+
+main(...)

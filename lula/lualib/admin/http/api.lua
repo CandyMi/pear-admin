@@ -1,0 +1,98 @@
+-- lualib/admin/http/api.lua — /api/admin/* 路由注册
+--
+--   GET  /api/admin/init        初始化状态 (无需登录)
+--   POST /api/admin/init        初始化管理员 (initToken + username + password)
+--   GET  /api/admin/login-init  生成登录 Challenge (nonce + state Cookie)
+--   POST /api/admin/login       登录 (username + password + nonce + state Cookie)
+--   POST /api/admin/logout      注销 (幂等, 无需登录)
+--   GET  /api/admin/me          当前用户信息 (需登录)
+--   GET  /api/admin/menu        RBAC 菜单树 (需登录)
+-- POST 统一校验 X-Requested-With 与 Origin/Host 同源或可信 Origin 白名单 (见 http/security.lua)。
+-- 用法: local Api = require "admin.http.api"; Api.register(server, deps)
+
+local Constants = require "admin.core.constants"
+local Request = require "admin.http.request"
+local Response = require "admin.http.response"
+local Router = require "admin.http.router"
+
+local Api = { }
+
+---@class Lua.Admin.Http.ApiDeps
+---@field bootstrap Lua.Admin.Auth.Bootstrap
+---@field auth Lua.Admin.Auth.Service
+---@field menu Lua.Admin.Menu.Service
+---@field guard Lua.Admin.Http.Guard
+---@field allowed_origins? table<string, boolean> @可信跨源 Origin 集合 (未传则仅允许同源)
+
+---comment 注册全部 API 路由
+---@param server Lua.Httpd.Server
+---@param deps Lua.Admin.Http.ApiDeps
+function Api.register(server, deps)
+  local bootstrap = deps.bootstrap
+  local auth = deps.auth
+  local menu = deps.menu
+  local guard = deps.guard
+  local allowed_origins = deps.allowed_origins
+
+  --MARK: API — 初始化状态 / 初始化管理员
+  Router.json(server, '/api/admin/init', { 'GET', 'POST' }, function (req, res, method)
+    if method == 'GET' then
+      Response.send_result(res, bootstrap:init_status())
+      return
+    end
+    local body = Router.read_post_json(req, res, allowed_origins)
+    if not body then
+      return
+    end
+    Response.send_result(res, bootstrap:init_admin(body))
+  end)
+
+  --MARK: API — 登录 Challenge
+  Router.json(server, '/api/admin/login-init', { 'GET' }, function (req, res)
+    Response.send_result(res, auth:login_init())
+  end)
+
+  --MARK: API — 登录
+  Router.json(server, '/api/admin/login', { 'POST' }, function (req, res)
+    local body = Router.read_post_json(req, res, allowed_origins)
+    if not body then
+      return
+    end
+    Response.send_result(res, auth:login({
+      username = body.username,
+      password = body.password,
+      nonce = body.nonce,
+      state = Request.cookie(req, Constants.COOKIE_STATE),
+      ip = Request.ip(req),
+      user_agent = Request.user_agent(req),
+    }))
+  end)
+
+  --MARK: API — 注销 (幂等, 不要求已登录)
+  Router.json(server, '/api/admin/logout', { 'POST' }, function (req, res)
+    if not Router.check_post(req, res, allowed_origins) then
+      return
+    end
+    Response.send_result(res, auth:logout(Request.cookie(req, Constants.COOKIE_SID)))
+  end)
+
+  --MARK: API — 当前用户信息 (需登录)
+  Router.json(server, '/api/admin/me', { 'GET' }, function (req, res)
+    local user = guard:require_auth(req, res)
+    if not user then
+      return
+    end
+    Response.send_result(res, auth:me(user))
+  end)
+
+  --MARK: API — 菜单树 (需登录)
+  Router.json(server, '/api/admin/menu', { 'GET' }, function (req, res)
+    local user = guard:require_auth(req, res)
+    if not user then
+      return
+    end
+    Response.send_result(res, menu:menu(user))
+  end)
+end
+
+return Api

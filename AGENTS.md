@@ -8,10 +8,22 @@ Pear Admin Layui 4.x —— 基于 Layui + jQuery 的开箱即用后台管理前
 - 入口：`index.html`（后台主框架）、`login.html`（登录页）。
 - 配置：`config/pear.config.yml`（默认）或 `config/pear.config.json`，由 `index.html` 中 `admin.setConfigurationPath()` 指定。
 - 本地运行：因配置与菜单/视图均通过 XHR 加载，需静态服务器（如 `python3 -m http.server 8080`），不能直接 `file://` 打开。
+- 后台服务：admin 后端业务源码在 `lula/`（`lula/lualib/admin/`、`lula/scripts/admin/`、`lula/tests/`、`lula/config/`、`lula/sql/`、`lula/ecosystem.config.js`）；运行时目录（runtime）是任意路径的 lula 骨架（含宿主可执行文件与框架 `lualib/`、`scripts/`），不固定为 `app/`；本地 `app/` 只是其中一个被 `.gitignore` 忽略的 runtime 实例；完整 lula 框架在独立仓库维护。
 
 ## Commands
 
-无构建、测试、lint 命令。改动后直接在浏览器验证页面即可。
+前端无构建/测试/lint 命令，改动后直接在浏览器验证页面即可。
+
+后台服务命令统一通过 CLI 子命令执行（`lula/scripts/admin/cli.lua`，实现在 `lula/scripts/admin/cli/*.lua`）。runtime 是任意路径的 lula 骨架目录（不固定为 `app/`，下用 `<runtime>` 表示），需新版 lula 宿主支持参数透传；lula 宿主默认 `package.path` 相对 cwd，执行时 cwd 必须是含 `lualib/` 的骨架目录（推荐在目标 runtime 内执行，`test`/`run` 必须如此）。
+
+- 初始化 runtime（安装 admin 源码 + 配置示例 + SQL 脚本 + PM2 配置 + 测试 + 前端白名单；需预先准备 lula 骨架）：`cd <runtime> && ./lula scripts/admin/cli.lua init --runtime . --src <repo>/lula --web <repo>`
+- 同步 admin 源码（白名单复制）：`cd <runtime> && ./lula scripts/admin/cli.lua sync --src <repo>/lula`
+- 开发期链接 admin 源码（仅 POSIX；Windows 用 sync）：`cd <runtime> && ./lula scripts/admin/cli.lua link --src <repo>/lula`
+- 同步前端资源到 `<runtime>/web`：`cd <runtime> && ./lula scripts/admin/cli.lua web --src <repo>`
+- 后台回归测试（无需 MySQL）：`cd <runtime> && ./lula scripts/admin/cli.lua test`
+- 启动后台服务：`cd <runtime> && ./lula scripts/admin/cli.lua run`（兼容入口 `scripts/admin/httpd.lua`；生产用 `pm2 start ecosystem.config.js`，该文件由 `sync`/`init`/`link` 同步到 runtime 根）
+- 检查 runtime 完整性：`cd <runtime> && ./lula scripts/admin/cli.lua doctor`
+- 发布压缩前端 JS（可选，Node/npm；仅处理 `<runtime>/web` 发布产物）：先执行前端同步（`cli.lua web`），再在 `tools/` 下 `npm ci && node minify-web.mjs --src <runtime>/web`（详见 `tools/README.md`）
 
 ## Architecture
 
@@ -19,9 +31,10 @@ Pear Admin Layui 4.x —— 基于 Layui + jQuery 的开箱即用后台管理前
 - `component/pear/module/admin.js`：总控模块。读取配置 → 依次渲染 logo、菜单、菜单搜索、页体（page 或 tabPage）、消息中心、主题；暴露 `render` / `setConfigurationPath` / `setConfigurationProvider` / `getConfiguration` / `logout`，实例挂在 `window.PearAdmin`。
 - `component/pear/module/menu.js`：侧边菜单渲染与交互（同步/异步数据，数据源 `admin/data/menu.json`，支持 `openType`：`_component` AJAX 加载片段、`_iframe`、`_layer` 弹层）。
 - `component/pear/module/page.js` / `tabPage.js`：视图内容区。单页模式用 `page`，多标签页模式用 `tabPage`（`tab.enable` 控制；支持 session 记忆、preload、最大数量限制、右键/下拉关闭操作）。
-- 其他模块：`menuSearch.js`（菜单搜索）、`messageCenter.js`（站内消息）、`fullscreen.js`（全屏）、`button.js`（按钮 loading 动画）、`tools.js`（debounce、imageToBase64）；第三方库封装在 `module/extends/`（`yaml`、`toast`、`popup`、`nprogress`、`echarts`、`echartsTheme`、`count`）。
+- 其他模块：`auth.js`（后台认证与同源请求公共接口，对接 `/api/admin/*`：初始化/登录/登出/`me`/菜单，供 `init.html`、`login.html`、`index.html` 等业务页面调用）、`menuSearch.js`（菜单搜索）、`messageCenter.js`（站内消息）、`fullscreen.js`（全屏）、`button.js`（按钮 loading 动画）、`tools.js`（debounce、imageToBase64）；第三方库封装在 `module/extends/`（`yaml`、`toast`、`popup`、`nprogress`、`echarts`、`echartsTheme`、`count`）。
 - 样式：`admin/css/`（框架样式，含 `variables.css` 主题变量与 `admin.dark.css` 暗色模式）、`component/pear/css/`（Pear 组件样式）。
 - 示例页面：`view/` 下为 HTML 片段（非完整文档），由 `page`/`tabPage` 通过 AJAX 注入 `#content` 对应的 `.pear-page-content`。
+- 后台（lula_admin）：`lula/lualib/admin/` 按 `core/`、`repo/`、`auth/`、`menu/`、`http/` 分层（`init.lua` 为组合根）；`lula/scripts/admin/cli.lua` 是跨平台脚手架/运维 CLI（`cli/` 下的 `init`/`sync`/`link`/`web`/`test`/`run`/`doctor` 子命令），`httpd.lua` 为兼容启动入口；`lula/config/admin.example.json` 为运行配置示例；`lula/sql/admin.sql` 为 MySQL 表结构与种子数据（同步到 runtime 后手动导入）；`lula/ecosystem.config.js` 为 PM2 配置（同步到 runtime 根，按 runtime 解析 `cwd`/配置/日志路径）；详见 `lula/README.md`。
 
 ## Conventions
 
@@ -37,12 +50,13 @@ Pear Admin Layui 4.x —— 基于 Layui + jQuery 的开箱即用后台管理前
 
 - 最小改动：只改与需求相关的文件，不做无关重构或全文件格式化；diff 中不残留调试代码、临时文件、截图等杂物。
 - 风格跟随所在文件：Tab 缩进为主，同一文件内保持一致；字符串/拼接/回调写法沿用文件现有习惯；公共逻辑加简短中文注释。
-- 不引入构建工具或新第三方依赖（项目无包管理配置）；新能力优先复用 `component/pear/` 已有模块与 `module/extends/` 封装，弹层用 `popup` 或 `layer`。
+- 不引入运行时构建工具或新第三方依赖；发布期 JS 压缩工具单独放在 `tools/`（Terser，仅处理 `<runtime>/web`，源码保持明文，`tools/node_modules/` 不入库）；新能力优先复用 `component/pear/` 已有模块与 `module/extends/` 封装，弹层用 `popup` 或 `layer`。
 - 不直接改 `component/layui/` 第三方源码，扩展统一放在 `component/pear/` 并在 `pear.js` 的 `extend()` 中注册。
 - 公共 API 向后兼容：不改已有方法名/参数/返回类型，新增能力用可选参数或新方法；新增或变更公共 API 时同步更新 `API.md`。
 - 配置字段改动同步 `config/pear.config.yml` 与 `config/pear.config.json`，并在代码中提供合理默认值。
 - UI 改动需兼顾暗色模式（`admin.dark.css`）、侧栏折叠态（`.pear-mini`）和移动端（`@media (max-width: 768px)`）；颜色优先使用 `variables.css` 中的 CSS 变量，不硬编码主题色。
 - 改动后需启动静态服务器在浏览器中自测：框架改动验证 `index.html`，组件/示例改动验证对应 `view/` 页面。
+- 后端 admin 改动只改 `lula/lualib/admin/`、`lula/scripts/admin/`、`lula/sql/` 与 `lula/ecosystem.config.js` 源码，不要直接改 runtime（如 `app/`）下的副本或链接；开发期用 `cli.lua link` 或 `cli.lua sync`，发布用 `cli.lua sync` 重新生成 runtime 中的业务文件。CLI 脚本保持跨平台与目录无关（不写死 `app/`，不依赖 shell 环境变量前缀语法，Windows 默认用复制）。后端 Lua 模块沿用 lualib 的 2 空格缩进风格。
 
 ## Git 提交规范
 

@@ -12,6 +12,7 @@ layui.use(['admin', 'popup'], function () {
 | 模块 | 名称 | 说明 |
 | --- | --- | --- |
 | `component/pear/module/admin.js` | `admin` | 后台总控（配置、渲染、主题、注销、页面切换），实例同时挂载到 `window.PearAdmin` |
+| `component/pear/module/auth.js` | `auth` | 后台认证与同源请求公共接口（初始化/登录/登出/用户信息/菜单） |
 | `component/pear/module/menu.js` | `menu` | 侧边菜单 |
 | `component/pear/module/page.js` | `page` | 单页内容容器 |
 | `component/pear/module/tabPage.js` | `tabPage` | 多标签页内容容器 |
@@ -27,6 +28,50 @@ layui.use(['admin', 'popup'], function () {
 | `component/pear/module/extends/yaml.js` | `yaml` | YAML 解析/加载 |
 | `component/pear/module/extends/echarts.js` | `echarts` | ECharts（内注册了 `walden` 主题） |
 | `component/pear/module/extends/echartsTheme.js` | `echartsTheme` | `walden` 主题配置对象 |
+
+---
+
+## auth
+
+后台认证与同源请求公共接口，单例，`layui.auth`。后端 API 默认前缀 `/api/admin`（可通过 `config/pear.config.yml` 的 `api.base` 配置，或调用 `setApiBase(base)` 覆盖），响应 `{ code, success, msg, data }`；除显式标记外，401 会自动清空标签缓存并跳转 `/login.html?redirect=<当前地址>`。跨源请求会自动携带 Cookie（`withCredentials: true`），后端需配置 CORS 与可信 Origin。
+
+### 请求方法
+
+| 方法 | 参数 | 说明 |
+| --- | --- | --- |
+| `request(method, path, data?, options?)` | `path` 相对 API 基础前缀（默认 `/api/admin`）；`options.auth === false` 时 401 不自动跳转 | 返回 `Promise<data>`，失败 reject `{ code, success, msg, data }`；自动携带 `X-Requested-With: XMLHttpRequest` 与 Cookie |
+| `get(path, options?)` | — | GET 请求 |
+| `post(path, data, options?)` | — | POST JSON 请求 |
+
+### 后端接口便捷方法
+
+| 方法 | 参数 | 说明 |
+| --- | --- | --- |
+| `initStatus()` | — | `GET /init` → `{ initialized, init_token_configured }` |
+| `initAdmin(payload)` | `{ initToken, username, password }` | `POST /init`，初始化首个管理员账号（初始化的项目调用会返回 409） |
+| `loginInit()` | — | `GET /login-init` → `{ nonce }`，同时下发一次性登录绑定 Cookie |
+| `login(payload)` | `{ username, password, nonce }` | `POST /login`，成功后后端下发 HttpOnly 会话 Cookie |
+| `logout()` | — | `POST /logout`，注销当前会话（失败也由调用方自行清理并跳转） |
+| `me()` | — | `GET /me` → `{ user: { id, username, nickname, avatar, email, roles, permissions, is_super } }` |
+| `menu()` | — | `GET /menu` → 当前用户 RBAC 可见菜单数组（兼容 `menu.json` 结构） |
+
+### 其他
+
+| 方法 | 说明 |
+| --- | --- |
+| `setApiBase(base)` | 设置后端接口基础前缀；空/缺省恢复 `/api/admin`，自动去除末尾斜杠，返回生效值 |
+| `getApiBase()` | 返回当前后端接口基础前缀 |
+| `resolveRedirect(raw?)` | 解析登录后跳转地址，仅允许同源相对路径（禁止 `//`、`/\`、`login.html`/`init.html`） |
+| `redirectToLogin()` | 主动跳转登录页（带当前地址作为 `redirect`，同一页面只跳一次） |
+
+```js
+layui.use(['auth'], function () {
+    var auth = layui.auth;
+    auth.me().then(function (res) {
+        // res.user
+    });
+});
+```
 
 ---
 
@@ -61,6 +106,7 @@ layui.use(['admin', 'popup'], function () {
 | --- | --- | --- |
 | `changePage(data)` | `{ id, title, url, type }`，`type` 可省略或 `_iframe` | 切换内容页；多标签模式下不存在则新建标签，否则只切换；单页模式直接替换 |
 | `refresh()` | — | 刷新当前页面/标签（带顶部旋转动画） |
+| `clearTabs()` | — | 清空多标签页 sessionStorage 缓存（多标签模式有效） |
 | `logout(callback)` | `callback: () => Promise<boolean> \| void` | 设置注销逻辑；返回 `Promise<true>` 时视为注销成功并清空选项卡缓存 |
 
 ```js
