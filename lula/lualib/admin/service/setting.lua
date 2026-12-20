@@ -251,9 +251,9 @@ function SettingService:danger_cleanup(user_ctx, input, meta)
   return Result.ok({ sessions = sessions, challenges = challenges })
 end
 
----comment 危险操作: 清理 N 天前的登录日志 (最少保留 7 天, 分批删除)
+---comment 危险操作: 清理 N 天前的登录日志或全部登录日志 (分批删除)
 ---@param user_ctx table
----@param input table @{ days? }
+---@param input table @{ days?, all? } @all 为真时删除全部登录日志, 忽略 days
 ---@param meta table?
 ---@return table @Result
 function SettingService:danger_clear_logs(user_ctx, input, meta)
@@ -262,22 +262,32 @@ function SettingService:danger_clear_logs(user_ctx, input, meta)
   if denied then
     return denied
   end
+  local all = Validate.flag(input.all, 0)
+  if all == nil then
+    return Result.fail(400, '参数不合法')
+  end
   local days = 90
-  if input.days ~= nil then
+  if all == 0 and input.days ~= nil then
     days = Validate.int(input.days, 7, 3650)
     if not days then
       return Result.fail(400, '保留天数需为 7-3650 的整数')
     end
   end
+  local detail_prefix = all == 1 and 'all=true' or ('days=' .. tostring(days))
 
   local total = 0
   local batch = 1000
   for _ = 1, 20 do
-    local ret, err = self.log:clear_login_logs_before(days, batch)
+    local ret, err
+    if all == 1 then
+      ret, err = self.log:clear_login_logs(batch)
+    else
+      ret, err = self.log:clear_login_logs_before(days, batch)
+    end
     if not ret then
       Logger.error('setting.danger.clear_logs', err)
       Audit.write(self.log, user_ctx, 'setting:danger:clear-logs', 'login_log',
-        'days=' .. tostring(days) .. ';deleted=' .. tostring(total) .. ';error=' .. tostring(err), meta, 0)
+        detail_prefix .. ';deleted=' .. tostring(total) .. ';error=' .. tostring(err), meta, 0)
       return Result.fail(500, '服务器内部错误')
     end
     local n = tonumber(ret.affected_rows) or 0
@@ -287,8 +297,11 @@ function SettingService:danger_clear_logs(user_ctx, input, meta)
     end
   end
   Audit.write(self.log, user_ctx, 'setting:danger:clear-logs', 'login_log',
-    'days=' .. tostring(days) .. ';deleted=' .. tostring(total), meta, 1)
-  return Result.ok({ deleted = total, days = days })
+    detail_prefix .. ';deleted=' .. tostring(total), meta, 1)
+  if all == 1 then
+    return Result.ok({ deleted = total, all = true })
+  end
+  return Result.ok({ deleted = total, days = days, all = false })
 end
 
 return class.module('Lua.Admin.Services.Setting', SettingService)

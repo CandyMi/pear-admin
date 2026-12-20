@@ -469,7 +469,7 @@ layui.use(['echarts'], function () {
 | 系统设置 | `GET /api/admin/settings`、`POST /api/admin/settings/update`（白名单键 `site_name`/`site_announcement`/`page_size`） | `system:setting:view` / `system:setting:update` |
 | 危险操作 | `POST /api/admin/settings/danger/revoke-sessions`（强制全部下线，`keep_current` 可选） | `system:setting:danger:logout` |
 | | `POST /api/admin/settings/danger/cleanup`（清理过期会话与登录 Challenge） | `system:setting:danger:cleanup` |
-| | `POST /api/admin/settings/danger/clear-logs`（清理 N 天前登录日志，`days` 7-3650，默认 90） | `system:setting:danger:log` |
+| | `POST /api/admin/settings/danger/clear-logs`（清理 N 天前登录日志，`days` 7-3650，默认 90；传 `all: 1/true` 时删除全部登录日志） | `system:setting:danger:log` |
 
 **危险操作**：除权限码外服务端强制校验 `is_super === true`；前端执行时先确认操作选项，再弹出再次确认提示，确认后才提交请求（请求体不需要 `confirm`/`password` 字段，保留天数等参数仍按需传递）；全部危险操作与设置修改写入 `lula_admin_operation_log` 操作审计日志。
 

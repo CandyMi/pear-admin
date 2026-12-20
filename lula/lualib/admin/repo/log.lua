@@ -149,6 +149,20 @@ function Log:clear_login_logs_before(days, batch_limit)
   return self.db:execute(sql)
 end
 
+---comment 清理全部登录日志 (单批)
+---@param batch_limit integer
+---@return table? result, string? err
+function Log:clear_login_logs(batch_limit)
+  local batch = tonumber(batch_limit) or 1000
+  if batch < 1 then
+    batch = 1
+  elseif batch > 5000 then
+    batch = 5000
+  end
+  local sql = 'DELETE FROM lula_admin_login_log LIMIT ' .. tostring(math.floor(batch))
+  return self.db:execute(sql)
+end
+
 ---comment 写入操作日志 (失败由调用方决定是否忽略)
 ---@param user_id integer|nil
 ---@param username string

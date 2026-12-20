@@ -143,7 +143,7 @@
 
 		// 危险操作两段确认: 第一步确认并填写选项, 弹出再次确认提示后提交
 		function openDangerConfirm(opt) {
-			var html = '<div class="pear-danger-dialog">' +
+			var html = '<div class="pear-danger-dialog layui-form">' +
 				'<div class="pear-danger-dialog-desc">' + util.escape(opt.desc || '') + '</div>' +
 				(opt.extraHtml || '') +
 				'</div>';
@@ -159,6 +159,7 @@
 					styleDangerButtons(layero);
 					if (form && form.render) {
 						form.render('checkbox');
+						form.render('radio');
 					}
 				},
 				yes: function (index, layero) {
@@ -272,26 +273,44 @@
 		$page.on('click', '#dangerClearLogsBtn', function () {
 			openDangerConfirm({
 				title: '清理历史登录日志',
-				desc: '将删除指定天数之前的登录日志，删除后不可恢复（操作日志不受影响）。',
+				desc: '将删除所选天数之前的登录日志；选择“全部删除”将清空全部登录日志，删除后不可恢复（操作日志不受影响）。',
 				extraHtml: '<div class="pear-danger-option">' +
 					'<div class="pear-danger-option-label">保留天数</div>' +
-					'<input type="number" name="days" class="layui-input" value="90" min="7" max="3650">' +
-					'<div class="pear-danger-hint" style="margin-top: 6px;">最少保留 7 天，最多保留 3650 天</div>' +
+					'<input type="radio" name="days" value="30" title="30 天">' +
+					'<input type="radio" name="days" value="90" title="90 天" checked>' +
+					'<input type="radio" name="days" value="180" title="180 天">' +
+					'<input type="radio" name="days" value="365" title="365 天">' +
+					'<input type="radio" name="days" value="all" title="全部删除">' +
+					'<div class="pear-danger-hint" style="margin-top: 6px;">按所选天数保留最近登录日志</div>' +
 					'</div>',
 				url: '/settings/danger/clear-logs',
 				buildPayload: function ($layero) {
-					var days = parseInt($layero.find('[name="days"]').val(), 10);
+					var $checked = $layero.find('input[name="days"]:checked');
+					if (!$checked.length) {
+						popup.warning('请选择保留天数');
+						return null;
+					}
+					if ($checked.val() === 'all') {
+						return { all: 1 };
+					}
+					var days = parseInt($checked.val(), 10);
 					if (isNaN(days) || days < 7 || days > 3650) {
-						popup.warning('保留天数需为 7-3650 的整数');
+						popup.warning('请选择保留天数');
 						return null;
 					}
 					return { days: days };
 				},
 				confirmText: function (payload) {
-					return '确定要清理 ' + payload.days + ' 天前的登录日志吗？删除后不可恢复。';
+					return payload.all
+						? '确定要删除全部登录日志吗？删除后不可恢复。'
+						: '确定要清理 ' + payload.days + ' 天前的登录日志吗？删除后不可恢复。';
 				},
 				onSuccess: function (data) {
-					popup.success('已清理 ' + (data.deleted || 0) + ' 条 ' + (data.days || '') + ' 天前的登录日志');
+					if (data && data.all) {
+						popup.success('已清空全部登录日志，共 ' + (data.deleted || 0) + ' 条');
+					} else {
+						popup.success('已清理 ' + (data.deleted || 0) + ' 条 ' + (data.days || '') + ' 天前的登录日志');
+					}
 				}
 			});
 		});

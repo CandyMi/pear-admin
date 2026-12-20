@@ -1954,7 +1954,7 @@ do
     { lula_key = 'site_name', lula_value = 'My Admin' },
     { lula_key = 'page_size', lula_value = '20' },
   }
-  local calls = { revoke = 0, cleanup_sessions = 0, cleanup_challenges = 0, clear = 0, logs = { } }
+  local calls = { revoke = 0, cleanup_sessions = 0, cleanup_challenges = 0, clear = 0, clear_all = 0, logs = { } }
   local setting_repo = {
     all = function () return setting_rows end,
     upsert = function () return { affected_rows = 1 } end,
@@ -1990,6 +1990,10 @@ do
     clear_login_logs_before = function ()
       calls.clear = calls.clear + 1
       return { affected_rows = 2 }
+    end,
+    clear_login_logs = function ()
+      calls.clear_all = calls.clear_all + 1
+      return { affected_rows = 5 }
     end,
   }
   local fake_db = {
@@ -2034,6 +2038,14 @@ do
   local cl = svc:danger_clear_logs(super_ctx, { days = 30 })
   eq(cl.code, 200, 'setting danger clear logs ok')
   eq(cl.data.deleted, 2, 'setting danger clear logs deleted')
+  eq(cl.data.all, false, 'setting danger clear logs all flag false')
+  eq(svc:danger_clear_logs(super_ctx, { all = 'bad' }).code, 400,
+    'setting danger clear logs reject invalid all')
+  local cl_all = svc:danger_clear_logs(super_ctx, { all = true })
+  eq(cl_all.code, 200, 'setting danger clear all logs ok')
+  eq(cl_all.data.deleted, 5, 'setting danger clear all logs deleted')
+  eq(cl_all.data.all, true, 'setting danger clear all logs flag')
+  eq(calls.clear_all, 1, 'setting danger clear all calls repo')
   check(#calls.logs > 0, 'setting danger writes audit logs')
 end
 
