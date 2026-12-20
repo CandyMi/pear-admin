@@ -47,11 +47,15 @@ do
   local modules = {
     'admin', 'admin.config', 'admin.db',
     'admin.core.logger', 'admin.core.result', 'admin.core.crypto', 'admin.core.text', 'admin.core.constants',
-    'admin.repo.meta', 'admin.repo.user', 'admin.repo.auth', 'admin.repo.rbac',
+    'admin.core.validate', 'admin.core.audit',
+    'admin.repo.meta', 'admin.repo.user', 'admin.repo.auth', 'admin.repo.rbac', 'admin.repo.log', 'admin.repo.setting',
     'admin.auth.password', 'admin.auth.session', 'admin.auth.bootstrap', 'admin.auth.service',
+    'admin.service.profile', 'admin.service.user', 'admin.service.role', 'admin.service.permission',
+    'admin.service.log', 'admin.service.dashboard', 'admin.service.setting',
     'admin.menu.builder', 'admin.menu.service',
     'admin.http.request', 'admin.http.response', 'admin.http.cookie', 'admin.http.security',
     'admin.http.timing', 'admin.http.router', 'admin.http.guard', 'admin.http.api', 'admin.http.pages',
+    'admin.http.routes',
   }
   for i = 1, #modules do
     local name = modules[i]
@@ -656,8 +660,29 @@ do
   })
   local r = svc:menu({ permission_set = { }, is_super = true })
   eq(r.code, 200, 'menu service code')
-  eq(#r.data, 1, 'menu service roots')
-  eq(r.data[1].children[1].id, 2, 'menu service child')
+  eq(#r.data, 2, 'menu service roots (home + tree)')
+  eq(r.data[1].id, 'home', 'menu service fixed home id')
+  eq(r.data[1].title, '首页', 'menu service fixed home title')
+  eq(r.data[1].href, 'view/dashboard/index.html', 'super home view')
+  eq(getmetatable(r.data), ccjson.Array, 'menu service roots array meta')
+  eq(getmetatable(r.data[1].children), ccjson.Array, 'home children array meta')
+  eq(r.data[2].children[1].id, 2, 'menu service child')
+
+  -- 普通用户: 首页固定指向通用首页, 业务菜单仍按权限码过滤
+  local user_res = svc:menu({
+    permission_set = { sys = true, ['sys:user'] = true }, is_super = false,
+  })
+  eq(user_res.data[1].id, 'home', 'user menu fixed home id')
+  eq(user_res.data[1].href, 'view/dashboard/home.html', 'user home view')
+  eq(#user_res.data, 2, 'user menu includes filtered tree')
+  eq(user_res.data[2].id, 1, 'user menu tree root')
+
+  -- 非超管拥有 dashboard:view 权限时首页指向管理员仪表盘
+  local admin_perm_res = svc:menu({
+    permission_set = { ['dashboard:view'] = true }, is_super = false,
+  })
+  eq(admin_perm_res.data[1].href, 'view/dashboard/index.html', 'dashboard:view home view')
+  eq(#admin_perm_res.data, 1, 'no visible tree for dashboard:view only')
 
   local svc2 = MenuService({
     rbac = {
@@ -1211,6 +1236,20 @@ do
   eq(p405.headers.Allow, 'GET', 'login page POST Allow')
   eq(p405.body, 'Method Not Allowed', 'login page POST body')
 
+  -- 旧版静态菜单禁止访问 (在线菜单由 /api/admin/menu 按角色权限返回)
+  local menu_res = new_res()
+  server2.map['/admin/data/menu.json'](new_req({
+    method = 'GET', path = '/admin/data/menu.json',
+  }), menu_res)
+  eq(menu_res.status, 403, 'static menu.json -> 403')
+  check(type(menu_res.body) == 'string' and menu_res.body:find('/api/admin/menu', 1, true) ~= nil,
+    'static menu.json response points to api menu')
+  local menu_post = new_res()
+  server2.map['/admin/data/menu.json'](new_req({
+    method = 'POST', path = '/admin/data/menu.json',
+  }), menu_post)
+  eq(menu_post.status, 405, 'static menu.json POST -> 405')
+
   -- 会话查询失败 -> 500
   local err_server = make_pages_server({ initialized = true, session_error = 'db down' })
   local err_res = new_res()
@@ -1581,6 +1620,559 @@ do
   eq(Timing.is_enabled(), false, 'timing: App.register disables Timing by default')
 
   Timing.set_enabled(false)
+end
+
+-- ── 14. 系统管理: 参数校验 / 权限校验 / 服务层关键规则 ────────────────
+do
+  local Request = require "admin.http.request"
+  local Validate = require "admin.core.validate"
+  local UserService = require "admin.service.user"
+  local RoleService = require "admin.service.role"
+  local PermissionService = require "admin.service.permission"
+  local SettingService = require "admin.service.setting"
+  local LogService = require "admin.service.log"
+  local DashboardService = require "admin.service.dashboard"
+
+  -- Request.query / url_decode
+  local q = Request.query(new_req({
+    method = 'GET',
+    path = '/api/admin/users?page=2&keyword=%E5%BC%A0%E4%B8%89&status=1',
+  }))
+  eq(q.page, '2', 'request.query page')
+  eq(q.keyword, '张三', 'request.query url decode')
+  eq(Request.query(new_req({ method = 'GET', path = '/x', args = { a = 'b' } })).a, 'b',
+    'request.query prefers get_args')
+  eq(Request.url_decode('a+b%20c'), 'a b c', 'request.url_decode')
+
+  -- Validate 工具
+  eq(Validate.int('12', 1, 100), 12, 'validate int string')
+  eq(Validate.int('12.5'), nil, 'validate int reject float')
+  eq(Validate.int('x'), nil, 'validate int reject text')
+  eq(Validate.flag('0'), 0, 'validate flag 0')
+  eq(Validate.flag(true), 1, 'validate flag true')
+  eq(Validate.flag('bad'), nil, 'validate flag reject')
+  eq(Validate.email('a@b.c'), true, 'validate email ok')
+  eq(Validate.email('abc'), false, 'validate email bad')
+  eq(Validate.email(''), true, 'validate email empty ok')
+  local ids = Validate.id_list({ '2', 2, '5' })
+  eq(#ids, 2, 'validate id_list dedupe')
+  eq(ids[2], 5, 'validate id_list value')
+  eq(Validate.id_list({ 'x' }), nil, 'validate id_list reject bad')
+
+  -- Guard 权限校验
+  local g_guard = Guard({
+    session = {
+      check_session = function () return nil end,
+      authenticate = function () return nil end,
+    },
+    bootstrap = {
+      init_status = function () return Result.ok({ initialized = true }) end,
+    },
+    config = { session_ttl = 7200 },
+  })
+  local perm_user = {
+    id = 1, username = 'u', is_super = false,
+    permission_set = { ['system:user:list'] = true },
+  }
+  local g1 = new_res()
+  eq(g_guard:require_perm(new_req(), g1, perm_user, 'system:user:list'), true, 'guard require_perm allowed')
+  local g2 = new_res()
+  eq(g_guard:require_perm(new_req(), g2, perm_user, 'system:user:delete'), false, 'guard require_perm denied')
+  eq(g2.status, 403, 'guard require_perm denied status')
+  local g3 = new_res()
+  eq(g_guard:require_perm(new_req(), g3, { is_super = true }, 'any'), true, 'guard require_perm super allowed')
+  local g4 = new_res()
+  eq(g_guard:require_any_perm(new_req(), g4, perm_user, { 'x', 'system:user:list' }), true,
+    'guard require_any_perm allowed')
+  local g5 = new_res()
+  eq(g_guard:require_any_perm(new_req(), g5, perm_user, { 'x', 'y' }), false, 'guard require_any_perm denied')
+  eq(g5.status, 403, 'guard require_any_perm denied status')
+  local g6 = new_res()
+  eq(g_guard:require_super(new_req(), g6, perm_user), false, 'guard require_super denied')
+  eq(g6.status, 403, 'guard require_super denied status')
+  local g7 = new_res()
+  eq(g_guard:require_super(new_req(), g7, { is_super = true }), true, 'guard require_super allowed')
+  local g8 = new_res()
+  eq(g_guard:require_perm(new_req(), g8, nil, 'x'), false, 'guard require_perm no user')
+  eq(g8.status, 401, 'guard require_perm no user status')
+  local g9 = new_res()
+  eq(g_guard:require_any_perm(new_req(), g9, nil, { 'x' }), false, 'guard require_any_perm no user')
+  eq(g9.status, 401, 'guard require_any_perm no user status')
+  local g10 = new_res()
+  eq(g_guard:require_super(new_req(), g10, nil), false, 'guard require_super no user')
+  eq(g10.status, 401, 'guard require_super no user status')
+end
+
+do
+  -- UserService 关键规则
+  local UserService = require "admin.service.user"
+  local calls = { revoked = 0, revoke_keep = nil }
+  local super_ctx = {
+    id = 1, username = 'admin', is_super = true, permission_set = { }, sid_hash = 'sid-1',
+  }
+  local other_ctx = { id = 3, username = 'manager', is_super = false, permission_set = { } }
+  local fake_pw = {
+    hash = function (_, pw) return 'hashed:' .. pw end,
+    verify = function (_, pw, stored) return stored == 'hashed:' .. pw end,
+  }
+  local fake_db = {
+    is_duplicate_error = function () return false end,
+    transaction = function (_, fn)
+      local tx = { commit = function () end, execute = function () return { affected_rows = 1 } end }
+      local ok, err = pcall(fn, tx)
+      if not ok then return nil, tostring(err) end
+      return true
+    end,
+  }
+  local user_repo = {
+    find_by_id = function (_, id)
+      if id == 1 then
+        return { { id = 1, username = 'admin', nickname = 'A', email = '', avatar = '', status = 1 } }
+      end
+      if id == 2 then
+        return { { id = 2, username = 'op', nickname = 'O', email = '', avatar = '', status = 1 } }
+      end
+      return { }
+    end,
+    roles_by_user = function (_, id)
+      if id == 1 then
+        return { { id = 1, code = 'super_admin', name = '超管', is_super = 1 } }
+      end
+      return { }
+    end,
+    roles_by_users = function () return { } end,
+    count_super_enabled = function () return 1 end,
+    delete = function () return { affected_rows = 1 } end,
+    update_status = function () return { affected_rows = 1 } end,
+    update_profile = function () return { affected_rows = 1 } end,
+    update_password = function () return { affected_rows = 1 } end,
+    replace_roles = function () return true end,
+    list = function () return { }, 0 end,
+  }
+  local rbac_repo = {
+    list_roles = function ()
+      return {
+        { id = 1, code = 'super_admin', name = '超管', is_super = 1, status = 1 },
+        { id = 2, code = 'operator', name = '操作员', is_super = 0, status = 1 },
+      }
+    end,
+  }
+  local auth_repo = {
+    revoke_user_sessions = function (_, id, keep)
+      calls.revoked = calls.revoked + 1
+      calls.revoke_keep = keep
+      return { affected_rows = 1 }
+    end,
+  }
+  local log_repo = { write_operation = function () return { affected_rows = 1 } end }
+  local svc = UserService({
+    db = fake_db, user = user_repo, rbac = rbac_repo, auth = auth_repo,
+    password = fake_pw, log = log_repo,
+  })
+  eq(svc:remove(super_ctx, { id = 1 }).code, 400, 'user service cannot delete self')
+  eq(svc:set_status(super_ctx, { id = 1, status = 0 }).code, 400, 'user service cannot disable self')
+  eq(svc:set_status(super_ctx, { id = 2, status = 0 }).code, 200, 'user service disable other ok')
+  check(calls.revoked == 1, 'user service disable revokes sessions')
+  eq(svc:set_status(other_ctx, { id = 1, status = 0 }).code, 400,
+    'user service protect last super when disabling')
+  eq(svc:remove(other_ctx, { id = 1 }).code, 400, 'user service protect last super when deleting')
+  eq(svc:assign_roles(other_ctx, { id = 2, role_ids = { 1 } }).code, 403,
+    'user service non-super cannot assign super role')
+  eq(svc:assign_roles(super_ctx, { id = 1, role_ids = { 2 } }).code, 400,
+    'user service cannot modify own roles')
+  eq(svc:assign_roles(super_ctx, { id = 2, role_ids = { 2 } }).code, 200,
+    'user service assign roles ok')
+  eq(svc:assign_roles(super_ctx, { id = 2, role_ids = { 99 } }).code, 400,
+    'user service reject unknown role')
+  eq(svc:reset_password(super_ctx, { id = 2, password = '123' }).code, 400,
+    'user service reset password min length')
+  eq(svc:reset_password(super_ctx, { id = 2, password = 'secret1' }).code, 200,
+    'user service reset password ok')
+  check(calls.revoke_keep == nil, 'user service reset other keeps no session')
+  eq(svc:reset_password(super_ctx, { id = 1, password = 'secret1' }).code, 200,
+    'user service reset self ok')
+  eq(calls.revoke_keep, 'sid-1', 'user service reset self keeps current session')
+  eq(svc:update(super_ctx, { id = 2, nickname = '新昵称', email = 'op@example.com' }).code, 200,
+    'user service update ok')
+  eq(svc:update(super_ctx, { id = 2, email = 'bad-email' }).code, 400, 'user service update bad email')
+  eq(svc:create(super_ctx, { username = 'newbie', password = '123' }).code, 400,
+    'user service create weak password')
+  eq(svc:create(super_ctx, { username = 'newbie', password = 'secret1', email = 'bad' }).code, 400,
+    'user service create bad email')
+  eq(svc:create(other_ctx, { username = 'newbie', password = 'secret1', role_ids = { 1 } }).code, 403,
+    'user service non-super cannot create with super role')
+  eq(svc:list(super_ctx, { }).code, 200, 'user service list empty query ok')
+end
+
+do
+  -- RoleService 关键规则
+  local RoleService = require "admin.service.role"
+  local fake_db = {
+    is_duplicate_error = function () return false end,
+    transaction = function (_, fn)
+      local tx = { commit = function () end, execute = function () return { affected_rows = 1 } end }
+      local ok, err = pcall(fn, tx)
+      if not ok then return nil, tostring(err) end
+      return true
+    end,
+  }
+  local calls = { replace_ids = nil }
+  local rbac = {
+    find_role = function (_, id)
+      if id == 1 then
+        return { { id = 1, code = 'super_admin', name = '超管', is_super = 1, status = 1 } }
+      end
+      if id == 2 then
+        return { { id = 2, code = 'operator', name = '操作员', is_super = 0, status = 1 } }
+      end
+      return { }
+    end,
+    find_permission_by_code = function (_, code)
+      if code == 'menu:home' then
+        return { { id = 3, code = 'menu:home', name = '首页' } }
+      end
+      return { }
+    end,
+    user_count_by_role = function () return 3 end,
+    list_permissions = function ()
+      return {
+        { id = 3, parent_id = 0, code = 'menu:home', name = '首页', perm_type = 2 },
+        { id = 10, parent_id = 1, code = 'menu:system', name = '系统管理', perm_type = 1 },
+        { id = 80, parent_id = 10, code = 'menu:system:user', name = '用户管理', perm_type = 2 },
+        { id = 8001, parent_id = 80, code = 'system:user:list', name = '用户列表', perm_type = 3 },
+        { id = 8101, parent_id = 80, code = 'system:role:list', name = '角色列表', perm_type = 3 },
+      }
+    end,
+    permissions_by_role = function () return { { permission_id = 80 } } end,
+    replace_role_permissions = function (_, _tx, _role_id, ids)
+      calls.replace_ids = ids
+      return true
+    end,
+    delete_role = function () return { affected_rows = 1 } end,
+    create_role = function () return { last_insertid = 5 } end,
+    update_role = function () return { affected_rows = 1 } end,
+    list_roles = function () return { } end,
+    all_role_permissions = function () return { } end,
+  }
+  local svc = RoleService({
+    db = fake_db, rbac = rbac,
+    log = { write_operation = function () return { affected_rows = 1 } end },
+  })
+  local super_ctx = { id = 1, username = 'admin', is_super = true }
+  local normal_ctx = {
+    id = 2, username = 'op', is_super = false,
+    permission_set = {
+      ['menu:system'] = true, ['menu:system:user'] = true, ['system:user:list'] = true,
+    },
+  }
+  eq(svc:list(super_ctx).code, 200, 'role service list ok')
+  eq(svc:remove(super_ctx, { id = 1 }).code, 400, 'role service cannot delete super role')
+  eq(svc:remove(super_ctx, { id = 2 }).code, 400, 'role service reject delete role with users')
+  eq(svc:create(normal_ctx, { code = 'x_role', name = 'X', is_super = 1 }).code, 403,
+    'role service non-super cannot create super role')
+  eq(svc:create(super_ctx, { code = '1bad', name = 'X' }).code, 400, 'role service code pattern')
+  eq(svc:create(super_ctx, { code = 'auditor', name = '审计员' }).code, 200, 'role service create ok')
+  check(calls.replace_ids ~= nil and #calls.replace_ids == 1 and calls.replace_ids[1] == 3,
+    'role service create binds builtin home perm')
+  eq(svc:update(super_ctx, { id = 1, name = '超管', status = 0, is_super = 0 }).code, 200,
+    'role service update super keeps flags')
+  eq(svc:update(normal_ctx, { id = 2, name = '操作员', is_super = 1 }).code, 403,
+    'role service non-super cannot set is_super')
+  eq(svc:assign_permissions(super_ctx, { id = 1, permission_ids = { 8001 } }).code, 400,
+    'role service cannot assign super role permissions')
+  local ap = svc:assign_permissions(super_ctx, { id = 2, permission_ids = { 8001 } })
+  eq(ap.code, 200, 'role service assign permissions ok')
+  eq(#ap.data.permission_ids, 4, 'role service assign permissions fills ancestors and home')
+  local has_home = false
+  for i = 1, #ap.data.permission_ids do
+    if ap.data.permission_ids[i] == 3 then
+      has_home = true
+    end
+  end
+  check(has_home, 'role service assign permissions keeps builtin home')
+  eq(svc:assign_permissions(normal_ctx, { id = 2, permission_ids = { 8101 } }).code, 403,
+    'role service non-super cannot grant missing perm')
+  eq(svc:assign_permissions(super_ctx, { id = 2, permission_ids = { 99999 } }).code, 400,
+    'role service reject unknown permission')
+end
+
+do
+  -- PermissionService 关键规则
+  local PermissionService = require "admin.service.permission"
+  local fake_db = { is_duplicate_error = function () return false end }
+  local permissions = {
+    { id = 4, parent_id = 0, code = 'menu:home', name = '首页', perm_type = 2, sort = 0, visible = 0, status = 1 },
+    { id = 1, parent_id = 0, code = 'menu:system', name = '系统管理', perm_type = 1, sort = 1, visible = 1, status = 1 },
+    { id = 2, parent_id = 1, code = 'menu:system:user', name = '用户管理', perm_type = 2, sort = 2, visible = 1, status = 1 },
+    { id = 3, parent_id = 2, code = 'system:user:list', name = '用户列表', perm_type = 3, sort = 1, visible = 0, status = 1 },
+  }
+  local rbac = {
+    list_permissions = function () return permissions end,
+    find_permission = function (_, id)
+      for i = 1, #permissions do
+        if permissions[i].id == id then
+          return { permissions[i] }
+        end
+      end
+      return { }
+    end,
+    permission_child_count = function (_, id) return id == 1 and 1 or 0 end,
+    permission_role_count = function () return 0 end,
+    delete_permission = function () return { affected_rows = 1 } end,
+    create_permission = function () return { last_insertid = 9 } end,
+    update_permission = function () return { affected_rows = 1 } end,
+  }
+  local svc = PermissionService({
+    db = fake_db, rbac = rbac,
+    log = { write_operation = function () return { affected_rows = 1 } end },
+  })
+  local ctx = { id = 1, username = 'admin', is_super = true }
+  local tree_res = svc:tree(ctx)
+  eq(tree_res.code, 200, 'permission service tree ok')
+  eq(#tree_res.data.tree, 2, 'permission service tree root count')
+  eq(tree_res.data.tree[1].code, 'menu:home', 'permission service tree home root')
+  eq(tree_res.data.tree[2].children[1].id, 2, 'permission service tree child')
+  eq(svc:remove(ctx, { id = 4 }).code, 400, 'permission service reject delete builtin home')
+  eq(svc:update(ctx, {
+    id = 4, parent_id = 0, name = '首页', code = 'menu:home', perm_type = 2,
+  }).code, 400, 'permission service reject edit builtin home')
+  eq(svc:remove(ctx, { id = 1 }).code, 400, 'permission service reject delete with children')
+  eq(svc:remove(ctx, { id = 3 }).code, 200, 'permission service delete leaf ok')
+  eq(svc:create(ctx, { name = 'X', code = '' }).code, 400, 'permission service validate code')
+  eq(svc:create(ctx, { name = 'X', code = 'x:y', perm_type = 9 }).code, 400, 'permission service validate type')
+  eq(svc:create(ctx, { name = 'X', code = 'x:y', http_method = 'DELETE' }).code, 400,
+    'permission service validate http method')
+  eq(svc:update(ctx, {
+    id = 1, parent_id = 2, name = '系统管理', code = 'menu:system', perm_type = 1,
+  }).code, 400, 'permission service reject parent cycle')
+end
+
+do
+  -- SettingService 关键规则
+  local SettingService = require "admin.service.setting"
+  local setting_rows = {
+    { lula_key = 'site_name', lula_value = 'My Admin' },
+    { lula_key = 'page_size', lula_value = '20' },
+  }
+  local calls = { revoke = 0, cleanup_sessions = 0, cleanup_challenges = 0, clear = 0, logs = { } }
+  local setting_repo = {
+    all = function () return setting_rows end,
+    upsert = function () return { affected_rows = 1 } end,
+  }
+  local auth_repo = {
+    revoke_all_sessions = function (_, keep)
+      calls.revoke = calls.revoke + 1
+      calls.keep = keep
+      return { affected_rows = 2 }
+    end,
+    cleanup_sessions = function ()
+      calls.cleanup_sessions = calls.cleanup_sessions + 1
+      return { affected_rows = 3 }
+    end,
+    cleanup_challenges = function ()
+      calls.cleanup_challenges = calls.cleanup_challenges + 1
+      return { affected_rows = 4 }
+    end,
+  }
+  local user_repo = {
+    find_auth_by_id = function ()
+      return { { id = 1, password_hash = 'hashed:pw' } }
+    end,
+  }
+  local fake_pw = {
+    verify = function (_, pw, stored) return stored == 'hashed:' .. pw end,
+  }
+  local log_repo = {
+    write_operation = function (_, user_id)
+      calls.logs[#calls.logs + 1] = user_id
+      return { affected_rows = 1 }
+    end,
+    clear_login_logs_before = function ()
+      calls.clear = calls.clear + 1
+      return { affected_rows = 2 }
+    end,
+  }
+  local fake_db = {
+    transaction = function (_, fn)
+      local tx = { commit = function () end, execute = function () return { affected_rows = 1 } end }
+      local ok, err = pcall(fn, tx)
+      if not ok then return nil, tostring(err) end
+      return true
+    end,
+  }
+  local svc = SettingService({
+    db = fake_db, setting = setting_repo, auth = auth_repo, user = user_repo,
+    password = fake_pw, log = log_repo,
+  })
+  local super_ctx = { id = 1, username = 'admin', is_super = true, sid_hash = 'sid' }
+  local normal_ctx = { id = 2, username = 'op', is_super = false }
+  local get_res = svc:get_all(super_ctx)
+  eq(get_res.code, 200, 'setting service get_all ok')
+  eq(#get_res.data.items, 3, 'setting service items count')
+  eq(get_res.data.items[1].value, 'My Admin', 'setting service item value')
+  eq(get_res.data.items[2].value, '', 'setting service default value')
+  eq(svc:update(super_ctx, { values = { unknown = 'x' } }).code, 400, 'setting service reject unknown key')
+  eq(svc:update(super_ctx, { values = { page_size = 1000 } }).code, 400, 'setting service reject int range')
+  eq(svc:update(super_ctx, { values = { page_size = 'bad' } }).code, 400, 'setting service reject int text')
+  eq(svc:update(super_ctx, { values = { site_name = 'New Admin', page_size = '30' } }).code, 200,
+    'setting service update ok')
+  eq(svc:danger_cleanup(normal_ctx, { }).code, 403, 'setting danger non-super denied')
+  eq(calls.cleanup_sessions, 0, 'setting danger denied before cleanup')
+  local c = svc:danger_cleanup(super_ctx, { })
+  eq(c.code, 200, 'setting danger cleanup ok')
+  eq(c.data.sessions, 3, 'setting danger cleanup sessions')
+  eq(c.data.challenges, 4, 'setting danger cleanup challenges')
+  local rv = svc:danger_revoke_sessions(super_ctx, { })
+  eq(rv.code, 200, 'setting danger revoke ok')
+  eq(rv.data.revoked, 2, 'setting danger revoke count')
+  eq(calls.keep, 'sid', 'setting danger revoke keeps current session')
+  local rv2 = svc:danger_revoke_sessions(super_ctx, { keep_current = 0 })
+  eq(rv2.data.keep_current, false, 'setting danger revoke keep_current false')
+  check(calls.keep == nil, 'setting danger revoke all passes nil keep')
+  eq(svc:danger_clear_logs(super_ctx, { days = 3 }).code, 400,
+    'setting danger clear logs min days')
+  local cl = svc:danger_clear_logs(super_ctx, { days = 30 })
+  eq(cl.code, 200, 'setting danger clear logs ok')
+  eq(cl.data.deleted, 2, 'setting danger clear logs deleted')
+  check(#calls.logs > 0, 'setting danger writes audit logs')
+end
+
+do
+  -- ProfileService 部分字段更新保留未传字段
+  local ProfileService = require "admin.service.profile"
+  local updated = nil
+  local svc = ProfileService({
+    user = {
+      find_by_id = function ()
+        return { { id = 1, username = 'admin', nickname = 'A', email = 'a@b.c', avatar = '/a.png' } }
+      end,
+      update_profile = function (_, id, nickname, email, avatar)
+        updated = { id = id, nickname = nickname, email = email, avatar = avatar }
+        return { affected_rows = 1 }
+      end,
+    },
+    auth = {
+      revoke_user_sessions = function () return { affected_rows = 1 } end,
+    },
+    password = {
+      verify = function () return true end,
+      hash = function () return 'hashed' end,
+    },
+    log = { write_operation = function () return { affected_rows = 1 } end },
+  })
+  local ctx = { id = 1, username = 'admin', sid_hash = 'sid' }
+  local res = svc:update(ctx, { nickname = 'B' })
+  eq(res.code, 200, 'profile service update ok')
+  eq(updated.nickname, 'B', 'profile service update nickname')
+  eq(updated.email, 'a@b.c', 'profile service update keeps email')
+  eq(updated.avatar, '/a.png', 'profile service update keeps avatar')
+end
+
+do
+  -- LogService / DashboardService
+  local LogService = require "admin.service.log"
+  local DashboardService = require "admin.service.dashboard"
+  local log_svc = LogService({
+    log = {
+      login_logs = function () return { }, 0 end,
+      operation_logs = function () return { }, 0 end,
+    },
+  })
+  local ctx = { id = 1 }
+  eq(log_svc:login_logs(ctx, { }).code, 200, 'log service login empty query ok')
+  eq(log_svc:operation_logs(ctx, { }).code, 200, 'log service operation empty query ok')
+  eq(log_svc:login_logs(ctx, { start = 'bad' }).code, 400, 'log service bad time rejected')
+  eq(log_svc:login_logs(ctx, { result = 'x' }).code, 400, 'log service bad result rejected')
+
+  local today = os.date('!%Y-%m-%d')
+  local dash = DashboardService({
+    user = {
+      count = function () return 5 end,
+      count_enabled = function () return 4 end,
+    },
+    rbac = { count_roles = function () return 2 end },
+    log = {
+      login_stats_today = function () return { ok_count = '3', fail_count = '1' } end,
+      login_stats_daily = function ()
+        return { { day = today, ok_count = 2, fail_count = 1 } }
+      end,
+      recent_logins = function ()
+        return { { id = 1, username = 'admin', ip = '127.0.0.1', result = 1, reason = 'ok', created_at = 'x' } }
+      end,
+    },
+    setting = {
+      all = function ()
+        return {
+          { lula_key = 'site_name', lula_value = 'Demo' },
+          { lula_key = 'site_announcement', lula_value = 'hello' },
+        }
+      end,
+    },
+  })
+  local res = dash:stats({ id = 1, username = 'admin' })
+  eq(res.code, 200, 'dashboard service ok')
+  eq(res.data.user_total, 5, 'dashboard user_total')
+  eq(res.data.user_enabled, 4, 'dashboard user_enabled')
+  eq(res.data.role_total, 2, 'dashboard role_total')
+  eq(res.data.today_ok, 3, 'dashboard today ok')
+  eq(res.data.today_fail, 1, 'dashboard today fail')
+  eq(#res.data.daily, 7, 'dashboard daily 7 days')
+  eq(res.data.daily[7].ok_count, 2, 'dashboard daily last day ok')
+  eq(res.data.recent[1].username, 'admin', 'dashboard recent')
+  eq(res.data.site_name, 'Demo', 'dashboard site_name')
+  eq(res.data.announcement, 'hello', 'dashboard announcement')
+end
+
+do
+  -- 系统管理路由注册检查
+  local deps = make_api_deps()
+  local server = new_server()
+  Api.register(server, deps)
+  local expect_paths = {
+    '/api/admin/me/update', '/api/admin/me/password',
+    '/api/admin/users', '/api/admin/users/create', '/api/admin/users/update',
+    '/api/admin/users/delete', '/api/admin/users/status', '/api/admin/users/password',
+    '/api/admin/users/roles',
+    '/api/admin/roles', '/api/admin/roles/create', '/api/admin/roles/update',
+    '/api/admin/roles/delete', '/api/admin/roles/permissions',
+    '/api/admin/permissions', '/api/admin/permissions/create', '/api/admin/permissions/update',
+    '/api/admin/permissions/delete',
+    '/api/admin/login-logs', '/api/admin/operation-logs', '/api/admin/dashboard/stats',
+    '/api/admin/settings', '/api/admin/settings/update',
+    '/api/admin/settings/danger/revoke-sessions', '/api/admin/settings/danger/cleanup',
+    '/api/admin/settings/danger/clear-logs',
+  }
+  for i = 1, #expect_paths do
+    check(server.map[expect_paths[i]] ~= nil, 'system api route registered: ' .. expect_paths[i])
+  end
+
+  -- 仪表盘统计接口需要 dashboard:view 权限码 (不再登录即可访问)
+  local Routes = require "admin.http.routes"
+  local seen_perm = nil
+  local perm_server = new_server()
+  Routes.register(perm_server, {
+    allowed_origins = { },
+    guard = {
+      require_auth = function ()
+        return { id = 7, username = 'u', is_super = false, permission_set = { } }
+      end,
+      require_perm = function (_, req, res, user, code)
+        seen_perm = code
+        Response.fail(res, 403, '无权限执行该操作')
+        return false
+      end,
+    },
+    dashboard = {
+      stats = function ()
+        error('should not be called without permission')
+      end,
+    },
+  })
+  local perm_res = new_res()
+  perm_server.map['/api/admin/dashboard/stats'](
+    new_req({ method = 'GET', path = '/api/admin/dashboard/stats' }), perm_res)
+  eq(seen_perm, 'dashboard:view', 'dashboard stats requires dashboard:view')
+  eq(perm_res.status, 403, 'dashboard stats denied without permission')
 end
 
 print(string.format('admin_test: %d passed, %d failed', passed, failed))

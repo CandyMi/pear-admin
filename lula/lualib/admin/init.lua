@@ -14,10 +14,19 @@ local RepoMeta = require "admin.repo.meta"
 local RepoUser = require "admin.repo.user"
 local RepoAuth = require "admin.repo.auth"
 local RepoRbac = require "admin.repo.rbac"
+local RepoLog = require "admin.repo.log"
+local RepoSetting = require "admin.repo.setting"
 local Password = require "admin.auth.password"
 local Session = require "admin.auth.session"
 local Bootstrap = require "admin.auth.bootstrap"
 local AuthService = require "admin.auth.service"
+local ProfileService = require "admin.service.profile"
+local UserService = require "admin.service.user"
+local RoleService = require "admin.service.role"
+local PermissionService = require "admin.service.permission"
+local LogService = require "admin.service.log"
+local DashboardService = require "admin.service.dashboard"
+local SettingService = require "admin.service.setting"
 local MenuBuilder = require "admin.menu.builder"
 local MenuService = require "admin.menu.service"
 local Guard = require "admin.http.guard"
@@ -45,6 +54,13 @@ local type = type
 ---@field auth Lua.Admin.Auth.Service
 ---@field menu Lua.Admin.Menu.Service
 ---@field guard Lua.Admin.Http.Guard
+---@field profile Lua.Admin.Services.Profile
+---@field users Lua.Admin.Services.User
+---@field roles Lua.Admin.Services.Role
+---@field permissions Lua.Admin.Services.Permission
+---@field logs Lua.Admin.Services.Log
+---@field dashboard Lua.Admin.Services.Dashboard
+---@field settings Lua.Admin.Services.Setting
 local App = class.class('Lua.Admin.App')
 
 ---comment 构造 (ctor 模板)
@@ -77,6 +93,8 @@ function App:init(opt)
     user = RepoUser(opt.db),
     auth = RepoAuth(opt.db),
     rbac = RepoRbac(opt.db),
+    log = RepoLog(opt.db),
+    setting = RepoSetting(opt.db),
   }
 
   local password = opt.password or Password()
@@ -103,6 +121,47 @@ function App:init(opt)
   self.menu = MenuService({
     rbac = repos.rbac,
     builder = opt.menu_builder or MenuBuilder(),
+  })
+  self.profile = ProfileService({
+    user = repos.user,
+    auth = repos.auth,
+    password = password,
+    log = repos.log,
+  })
+  self.users = UserService({
+    db = opt.db,
+    user = repos.user,
+    rbac = repos.rbac,
+    auth = repos.auth,
+    password = password,
+    log = repos.log,
+  })
+  self.roles = RoleService({
+    db = opt.db,
+    rbac = repos.rbac,
+    log = repos.log,
+  })
+  self.permissions = PermissionService({
+    db = opt.db,
+    rbac = repos.rbac,
+    log = repos.log,
+  })
+  self.logs = LogService({
+    log = repos.log,
+  })
+  self.dashboard = DashboardService({
+    user = repos.user,
+    rbac = repos.rbac,
+    log = repos.log,
+    setting = repos.setting,
+  })
+  self.settings = SettingService({
+    db = opt.db,
+    setting = repos.setting,
+    auth = repos.auth,
+    user = repos.user,
+    password = password,
+    log = repos.log,
   })
   self.guard = Guard({
     session = self.session,
@@ -143,6 +202,13 @@ function App:register(server)
     auth = self.auth,
     menu = self.menu,
     guard = self.guard,
+    profile = self.profile,
+    users = self.users,
+    roles = self.roles,
+    permissions = self.permissions,
+    logs = self.logs,
+    dashboard = self.dashboard,
+    settings = self.settings,
     allowed_origins = self.allowed_origins,
   })
   Pages.register(server, {

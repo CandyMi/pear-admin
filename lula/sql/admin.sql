@@ -7,6 +7,8 @@
 --   3. 登录一次性 Challenge (nonce + 浏览器绑定 state, 防重放; 暂不做图形验证码)
 --   4. 登录审计日志
 --   5. 初始化状态元数据 (init.html 首次初始化管理员使用, 依赖唯一键保证多进程安全)
+--   6. 操作审计日志 (用户/角色/权限/系统设置变更与危险操作)
+--   7. 系统设置键值对 (运行时业务参数白名单: site_name / site_announcement / page_size)
 --
 -- 约定:
 --   - 所有表以 `lula_admin_` 开头; Session/Challenge 主键以 `lula_` 开头
@@ -87,7 +89,7 @@ CREATE TABLE IF NOT EXISTS `lula_admin_role` (
 CREATE TABLE IF NOT EXISTS `lula_admin_permission` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `parent_id` BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '父级权限 id, 0=根',
-  `code` VARCHAR(128) NOT NULL COMMENT '权限码, 如 menu:workspace:analysis / system:user:list',
+  `code` VARCHAR(128) NOT NULL COMMENT '权限码, 如 menu:workspace:dashboard / system:user:list',
   `name` VARCHAR(64) NOT NULL COMMENT '显示名称',
   `perm_type` TINYINT NOT NULL DEFAULT 2 COMMENT '1=目录 2=菜单页面 3=按钮/接口',
   `icon` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'layui 图标 class',
@@ -192,6 +194,41 @@ CREATE TABLE IF NOT EXISTS `lula_admin_login_log` (
     REFERENCES `lula_admin_user` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='登录审计日志';
 
+-- ----------------------------------------------------------------------------
+-- 操作审计日志 (设置变更、用户/角色/权限变更、危险操作)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `lula_admin_operation_log` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` BIGINT UNSIGNED NULL DEFAULT NULL COMMENT '操作人 (删除账号后置空)',
+  `username` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '操作人账号快照',
+  `action` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '操作标识, 如 user:create / setting:danger:clear-logs',
+  `target` VARCHAR(128) NOT NULL DEFAULT '' COMMENT '操作对象, 如 user:12 / role:3',
+  `detail` VARCHAR(1024) NOT NULL DEFAULT '' COMMENT '操作详情摘要',
+  `ip` VARCHAR(64) NOT NULL DEFAULT '',
+  `user_agent` VARCHAR(255) NOT NULL DEFAULT '',
+  `result` TINYINT NOT NULL DEFAULT 1 COMMENT '1=成功 0=失败',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'UTC',
+  PRIMARY KEY (`id`),
+  KEY `idx_lula_admin_operation_log_user_time` (`user_id`, `created_at`),
+  KEY `idx_lula_admin_operation_log_action_time` (`action`, `created_at`),
+  CONSTRAINT `fk_lula_admin_operation_log_user` FOREIGN KEY (`user_id`)
+    REFERENCES `lula_admin_user` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='操作审计日志';
+
+-- ----------------------------------------------------------------------------
+-- 系统设置 (运行时业务参数键值对, 白名单键由后端维护)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `lula_admin_setting` (
+  `lula_key` VARCHAR(64) NOT NULL,
+  `lula_value` VARCHAR(1024) NOT NULL DEFAULT '',
+  `value_type` VARCHAR(16) NOT NULL DEFAULT 'string' COMMENT 'string/int/bool',
+  `group_key` VARCHAR(32) NOT NULL DEFAULT 'basic' COMMENT '分组',
+  `remark` VARCHAR(255) NOT NULL DEFAULT '',
+  `updated_by` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT 'UTC',
+  PRIMARY KEY (`lula_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统设置键值对';
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ----------------------------------------------------------------------------
@@ -199,7 +236,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- ----------------------------------------------------------------------------
 INSERT INTO `lula_admin_role` (`id`, `code`, `name`, `is_super`, `status`, `sort`, `remark`) VALUES
   (1, 'super_admin', '超级管理员', 1, 1, 0, '拥有全部权限, 不受权限码限制'),
-  (2, 'operator', '操作员', 0, 1, 10, '示例角色: 可访问主要页面, 无系统管理权限')
+  (2, 'operator', '操作员', 0, 1, 10, '示例角色: 通用首页 + 个人资料访问权限, 无管理统计与系统管理权限')
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `remark` = VALUES(`remark`), `is_super` = VALUES(`is_super`);
 
 -- ----------------------------------------------------------------------------
@@ -207,51 +244,52 @@ ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `remark` = VALUES(`remark`), `i
 -- ----------------------------------------------------------------------------
 INSERT INTO `lula_admin_permission`
   (`id`, `parent_id`, `code`, `name`, `perm_type`, `icon`, `href`, `open_type`, `http_method`, `api_path`, `sort`, `visible`, `status`) VALUES
-  -- 工作空间
+  -- 首页 (内置强制权限: 所有角色自动拥有且不可取消; 菜单节点由 MenuService 固定返回, 管理员/普通用户指向不同页面)
+  (3, 0, 'menu:home', '首页', 2, 'layui-icon layui-icon-home', 'view/dashboard/home.html', '_component', '', '', 0, 0, 1),
+  -- 工作空间 (侧栏菜单隐藏, 仅作 dashboard:view 接口权限分组)
   (1, 0, 'menu:workspace', '工作空间', 1, 'layui-icon layui-icon-console', '', '', '', '', 10, 1, 1),
-  (10, 1, 'menu:workspace:analysis', '分析页', 2, 'layui-icon layui-icon-console', 'view/analysis/index.html', '_component', '', '', 10, 1, 1),
-  (11, 1, 'menu:workspace:console', '工作台', 2, 'layui-icon layui-icon-console', 'view/console/index.html', '_component', '', '', 11, 1, 1),
-  -- 列表页面
-  (9, 0, 'menu:listing', '列表页面', 1, 'layui-icon layui-icon-auz', '', '', '', '', 20, 1, 1),
-  (91, 9, 'menu:listing:table', '查询表格', 2, 'layui-icon layui-icon-face-smile', 'view/listing/table.html', '_component', '', '', 21, 1, 1),
-  -- 扩展组件
-  (2, 0, 'menu:component', '扩展组件', 1, 'layui-icon layui-icon-auz', '', '', '', '', 30, 1, 1),
-  (21, 2, 'menu:component:admin', '核心方法', 2, 'layui-icon layui-icon-face-smile', 'view/component/admin.html', '_component', '', '', 31, 1, 1),
-  (23, 2, 'menu:component:grid', '高级栅格', 2, 'layui-icon layui-icon-face-smile', 'view/component/grid.html', '_component', '', '', 32, 1, 1),
-  (24, 2, 'menu:component:toast', '消息提示', 2, 'layui-icon layui-icon-face-smile', 'view/component/toast.html', '_component', '', '', 33, 1, 1),
-  (25, 2, 'menu:component:nprogress', '路由过渡', 2, 'layui-icon layui-icon-face-smile', 'view/component/nprogress.html', '_component', '', '', 34, 1, 1),
-  -- 系统管理 (第一阶段仅完成登录/登出/仪表盘, 系统管理页面未实现, 先隐藏; 第二阶段实现后改回 visible=1)
-  (8, 0, 'menu:system', '系统管理', 1, 'layui-icon layui-icon-set', '', '', '', '', 90, 0, 1),
-  (80, 8, 'menu:system:user', '用户管理', 2, 'layui-icon layui-icon-username', 'view/system/user.html', '_component', '', '', 91, 0, 1),
-  (81, 8, 'menu:system:role', '角色管理', 2, 'layui-icon layui-icon-auz', 'view/system/role.html', '_component', '', '', 92, 0, 1),
-  (82, 8, 'menu:system:permission', '权限管理', 2, 'layui-icon layui-icon-tree', 'view/system/permission.html', '_component', '', '', 93, 0, 1),
-  (83, 8, 'menu:system:log', '登录日志', 2, 'layui-icon layui-icon-log', 'view/system/log.html', '_component', '', '', 94, 0, 1),
+  (12, 1, 'menu:workspace:dashboard', '仪表盘', 2, 'layui-icon layui-icon-home', 'view/dashboard/index.html', '_component', '', '', 9, 0, 1),
+  (1201, 12, 'dashboard:view', '查看仪表盘统计', 3, '', '', '', 'GET', '/api/admin/dashboard/stats', 1, 0, 1),
+  -- 系统管理
+  (8, 0, 'menu:system', '系统管理', 1, 'layui-icon layui-icon-set', '', '', '', '', 90, 1, 1),
+  (80, 8, 'menu:system:user', '用户管理', 2, 'layui-icon layui-icon-username', 'view/system/user.html', '_component', '', '', 91, 1, 1),
+  (81, 8, 'menu:system:role', '角色管理', 2, 'layui-icon layui-icon-auz', 'view/system/role.html', '_component', '', '', 92, 1, 1),
+  (82, 8, 'menu:system:permission', '权限管理', 2, 'layui-icon layui-icon-tree', 'view/system/permission.html', '_component', '', '', 93, 1, 1),
+  (83, 8, 'menu:system:log', '日志管理', 2, 'layui-icon layui-icon-log', 'view/system/log.html', '_component', '', '', 94, 1, 1),
+  (84, 8, 'menu:system:setting', '系统设置', 2, 'layui-icon layui-icon-set', 'view/system/setting.html', '_component', '', '', 95, 1, 1),
   -- 个人资料 (不在侧栏显示, 由顶部用户菜单打开)
   (5555, 0, 'menu:profile', '个人资料', 2, 'layui-icon layui-icon-username', 'view/profile/index.html', '_component', '', '', 999, 0, 1),
-  -- 按钮/接口权限: 用户管理
+  -- 按钮/接口权限: 用户管理 (写操作统一 POST)
   (8001, 80, 'system:user:list', '用户列表', 3, '', '', '', 'GET', '/api/admin/users', 1, 0, 1),
-  (8002, 80, 'system:user:create', '新增用户', 3, '', '', '', 'POST', '/api/admin/users', 2, 0, 1),
-  (8003, 80, 'system:user:update', '编辑用户', 3, '', '', '', 'PUT', '/api/admin/users/{id}', 3, 0, 1),
-  (8004, 80, 'system:user:delete', '删除用户', 3, '', '', '', 'DELETE', '/api/admin/users/{id}', 4, 0, 1),
-  (8005, 80, 'system:user:status', '启用/禁用用户', 3, '', '', '', 'PATCH', '/api/admin/users/{id}/status', 5, 0, 1),
-  (8006, 80, 'system:user:password', '重置用户密码', 3, '', '', '', 'POST', '/api/admin/users/{id}/password', 6, 0, 1),
-  (8007, 80, 'system:user:roles', '分配用户角色', 3, '', '', '', 'POST', '/api/admin/users/{id}/roles', 7, 0, 1),
+  (8002, 80, 'system:user:create', '新增用户', 3, '', '', '', 'POST', '/api/admin/users/create', 2, 0, 1),
+  (8003, 80, 'system:user:update', '编辑用户', 3, '', '', '', 'POST', '/api/admin/users/update', 3, 0, 1),
+  (8004, 80, 'system:user:delete', '删除用户', 3, '', '', '', 'POST', '/api/admin/users/delete', 4, 0, 1),
+  (8005, 80, 'system:user:status', '启用/禁用用户', 3, '', '', '', 'POST', '/api/admin/users/status', 5, 0, 1),
+  (8006, 80, 'system:user:password', '重置用户密码', 3, '', '', '', 'POST', '/api/admin/users/password', 6, 0, 1),
+  (8007, 80, 'system:user:roles', '分配用户角色', 3, '', '', '', 'POST', '/api/admin/users/roles', 7, 0, 1),
   -- 角色管理
   (8101, 81, 'system:role:list', '角色列表', 3, '', '', '', 'GET', '/api/admin/roles', 1, 0, 1),
-  (8102, 81, 'system:role:create', '新增角色', 3, '', '', '', 'POST', '/api/admin/roles', 2, 0, 1),
-  (8103, 81, 'system:role:update', '编辑角色', 3, '', '', '', 'PUT', '/api/admin/roles/{id}', 3, 0, 1),
-  (8104, 81, 'system:role:delete', '删除角色', 3, '', '', '', 'DELETE', '/api/admin/roles/{id}', 4, 0, 1),
-  (8105, 81, 'system:role:permissions', '分配角色权限', 3, '', '', '', 'POST', '/api/admin/roles/{id}/permissions', 5, 0, 1),
+  (8102, 81, 'system:role:create', '新增角色', 3, '', '', '', 'POST', '/api/admin/roles/create', 2, 0, 1),
+  (8103, 81, 'system:role:update', '编辑角色', 3, '', '', '', 'POST', '/api/admin/roles/update', 3, 0, 1),
+  (8104, 81, 'system:role:delete', '删除角色', 3, '', '', '', 'POST', '/api/admin/roles/delete', 4, 0, 1),
+  (8105, 81, 'system:role:permissions', '分配角色权限', 3, '', '', '', 'POST', '/api/admin/roles/permissions', 5, 0, 1),
   -- 权限管理
   (8201, 82, 'system:permission:list', '权限列表', 3, '', '', '', 'GET', '/api/admin/permissions', 1, 0, 1),
-  (8202, 82, 'system:permission:create', '新增权限', 3, '', '', '', 'POST', '/api/admin/permissions', 2, 0, 1),
-  (8203, 82, 'system:permission:update', '编辑权限', 3, '', '', '', 'PUT', '/api/admin/permissions/{id}', 3, 0, 1),
-  (8204, 82, 'system:permission:delete', '删除权限', 3, '', '', '', 'DELETE', '/api/admin/permissions/{id}', 4, 0, 1),
-  -- 登录日志
+  (8202, 82, 'system:permission:create', '新增权限', 3, '', '', '', 'POST', '/api/admin/permissions/create', 2, 0, 1),
+  (8203, 82, 'system:permission:update', '编辑权限', 3, '', '', '', 'POST', '/api/admin/permissions/update', 3, 0, 1),
+  (8204, 82, 'system:permission:delete', '删除权限', 3, '', '', '', 'POST', '/api/admin/permissions/delete', 4, 0, 1),
+  -- 日志管理
   (8301, 83, 'system:log:list', '登录日志列表', 3, '', '', '', 'GET', '/api/admin/login-logs', 1, 0, 1),
+  (8302, 83, 'system:log:operation', '操作日志列表', 3, '', '', '', 'GET', '/api/admin/operation-logs', 2, 0, 1),
+  -- 系统设置
+  (8401, 84, 'system:setting:view', '查看系统设置', 3, '', '', '', 'GET', '/api/admin/settings', 1, 0, 1),
+  (8402, 84, 'system:setting:update', '保存系统设置', 3, '', '', '', 'POST', '/api/admin/settings/update', 2, 0, 1),
+  (8403, 84, 'system:setting:danger:logout', '强制全部下线', 3, '', '', '', 'POST', '/api/admin/settings/danger/revoke-sessions', 3, 0, 1),
+  (8404, 84, 'system:setting:danger:cleanup', '清理过期数据', 3, '', '', '', 'POST', '/api/admin/settings/danger/cleanup', 4, 0, 1),
+  (8405, 84, 'system:setting:danger:log', '清理登录日志', 3, '', '', '', 'POST', '/api/admin/settings/danger/clear-logs', 5, 0, 1),
   -- 个人资料
   (555501, 5555, 'profile:view', '查看个人资料', 3, '', '', '', 'GET', '/api/admin/me', 1, 0, 1),
-  (555502, 5555, 'profile:update', '修改个人资料', 3, '', '', '', 'PUT', '/api/admin/me', 2, 0, 1),
+  (555502, 5555, 'profile:update', '修改个人资料', 3, '', '', '', 'POST', '/api/admin/me/update', 2, 0, 1),
   (555503, 5555, 'profile:password', '修改个人密码', 3, '', '', '', 'POST', '/api/admin/me/password', 3, 0, 1)
 ON DUPLICATE KEY UPDATE
   `parent_id` = VALUES(`parent_id`), `name` = VALUES(`name`), `perm_type` = VALUES(`perm_type`),
@@ -259,15 +297,45 @@ ON DUPLICATE KEY UPDATE
   `http_method` = VALUES(`http_method`), `api_path` = VALUES(`api_path`), `sort` = VALUES(`sort`),
   `visible` = VALUES(`visible`), `status` = VALUES(`status`);
 
+-- 清理历史演示菜单/权限 (分析页/工作台/列表页面/扩展组件等演示页已下线; 删除权限时
+-- 角色-权限关联由外键 ON DELETE CASCADE 同步清理, 重复执行 SQL 也不会残留)
+DELETE FROM `lula_admin_permission` WHERE `code` IN (
+  'menu:workspace:analysis', 'menu:workspace:console',
+  'menu:listing', 'menu:listing:table',
+  'menu:component', 'menu:component:admin', 'menu:component:grid',
+  'menu:component:toast', 'menu:component:nprogress'
+);
+
+-- 内置首页权限: 所有角色自动拥有且不可取消 (新建角色由 RoleService 自动绑定)
+INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`)
+  SELECT r.`id`, p.`id`
+    FROM `lula_admin_role` r
+    JOIN `lula_admin_permission` p ON p.`code` = 'menu:home'
+ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
+
 -- 超级管理员: 绑定全部权限 (is_super=1 时业务层直接放行, 绑定用于后台展示与审计)
 INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`)
   SELECT 1, `id` FROM `lula_admin_permission`
 ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
 
--- 示例操作员: 仅页面访问权限 (无系统管理)
+-- 示例操作员: 通用首页 + 个人资料访问权限 (无管理统计/系统管理权限)
+-- 清理历史演示绑定与空目录/仪表盘绑定 (演示权限行已在上方删除并级联清理),
+-- 保证脚本重跑后权限种子一致
+DELETE FROM `lula_admin_role_permission`
+ WHERE `role_id` = 2 AND `permission_id` IN (1, 12);
 INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`) VALUES
-  (2, 10), (2, 11), (2, 91), (2, 21), (2, 23), (2, 24), (2, 25), (2, 5555), (2, 555501)
+  (2, 3), (2, 5555), (2, 555501), (2, 555502), (2, 555503)
 ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
+
+-- ----------------------------------------------------------------------------
+-- 种子数据: 系统设置 (仅补充缺失键, 不覆盖已修改的值)
+-- ----------------------------------------------------------------------------
+INSERT INTO `lula_admin_setting` (`lula_key`, `lula_value`, `value_type`, `group_key`, `remark`) VALUES
+  ('site_name', 'Lula Admin', 'string', 'basic', '站点名称'),
+  ('site_announcement', '', 'string', 'basic', '仪表盘公告'),
+  ('page_size', '10', 'int', 'basic', '默认分页大小 (5-100)')
+ON DUPLICATE KEY UPDATE
+  `value_type` = VALUES(`value_type`), `group_key` = VALUES(`group_key`), `remark` = VALUES(`remark`);
 
 -- ----------------------------------------------------------------------------
 -- 初始化管理员账号 (多进程安全的原子逻辑):

@@ -8,6 +8,7 @@
 --     GET / , GET /index.html   未登录 302 /login.html?redirect=<path>; 已登录返回 index.html
 --     GET /login.html           已登录 302 /; 否则返回 login.html
 --     GET /init.html            302 /login.html (禁止再访问初始化页面)
+--   另: GET /admin/data/menu.json → 403 (禁止访问旧版静态菜单, 菜单由 /api/admin/menu 按角色返回)
 -- 用法: local Pages = require "admin.http.pages"; Pages.register(server, deps)
 
 local ccfs = require "ccfs"
@@ -112,6 +113,11 @@ function Pages.register(server, deps)
       return Response.redirect(res, 302, '/login.html')
     end
     serve_page(res, web_root, 'init.html')
+  end)
+
+  --MARK: 静态资源 — 禁止访问旧版静态菜单 (在线菜单由 GET /api/admin/menu 按角色权限返回)
+  Router.page(server, '/admin/data/menu.json', function (req, res)
+    Response.fail(res, 403, '菜单数据请通过 /api/admin/menu 获取')
   end)
 end
 

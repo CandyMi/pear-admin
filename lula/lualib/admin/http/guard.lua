@@ -63,6 +63,72 @@ function Guard:require_auth(req, res)
   return user
 end
 
+---comment 权限校验: 超级管理员直接放行, 否则要求具备指定权限码
+--- 失败时已发送 403 JSON, 返回 false
+---@param req Lua.Httpd.Server.Request
+---@param res Lua.Httpd.Server.Response
+---@param user_ctx table
+---@param code string
+---@return boolean ok
+function Guard:require_perm(req, res, user_ctx, code)
+  if type(user_ctx) ~= 'table' then
+    Response.fail(res, 401, '未登录或登录已过期')
+    return false
+  end
+  if user_ctx.is_super == true then
+    return true
+  end
+  local set = user_ctx.permission_set
+  if type(set) == 'table' and set[code] == true then
+    return true
+  end
+  Response.fail(res, 403, '无权限执行该操作')
+  return false
+end
+
+---comment 权限校验: 具备任一权限码即可
+---@param req Lua.Httpd.Server.Request
+---@param res Lua.Httpd.Server.Response
+---@param user_ctx table
+---@param codes string[]
+---@return boolean ok
+function Guard:require_any_perm(req, res, user_ctx, codes)
+  if type(user_ctx) ~= 'table' then
+    Response.fail(res, 401, '未登录或登录已过期')
+    return false
+  end
+  if user_ctx.is_super == true then
+    return true
+  end
+  local set = user_ctx.permission_set
+  if type(set) == 'table' and type(codes) == 'table' then
+    for i = 1, #codes do
+      if set[codes[i]] == true then
+        return true
+      end
+    end
+  end
+  Response.fail(res, 403, '无权限执行该操作')
+  return false
+end
+
+---comment 仅超级管理员可执行 (危险操作强制校验)
+---@param req Lua.Httpd.Server.Request
+---@param res Lua.Httpd.Server.Response
+---@param user_ctx table
+---@return boolean ok
+function Guard:require_super(req, res, user_ctx)
+  if type(user_ctx) ~= 'table' then
+    Response.fail(res, 401, '未登录或登录已过期')
+    return false
+  end
+  if user_ctx.is_super == true then
+    return true
+  end
+  Response.fail(res, 403, '仅超级管理员可执行该操作')
+  return false
+end
+
 ---comment 入口页初始化守卫: 未初始化时 302 /init.html (服务端按 DB 标记判断)
 --- 已发送响应 (302 / 500) 时返回 true, 调用方直接结束即可。
 ---@param res Lua.Httpd.Server.Response

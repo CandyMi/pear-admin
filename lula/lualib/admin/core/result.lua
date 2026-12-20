@@ -19,7 +19,7 @@ end
 
 ---comment 失败结果
 ---@param code integer
----@param msg string
+---@param msg? string
 ---@param clear_cookies? table[]
 ---@return table
 function Result.fail(code, msg, clear_cookies)

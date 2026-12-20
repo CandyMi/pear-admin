@@ -25,6 +25,11 @@ local SQL = {
  LIMIT 1]],
   session_renew = 'UPDATE lula_admin_session SET last_seen_at = UTC_TIMESTAMP(3), expires_at = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? SECOND) WHERE lula_sid_hash = ? AND revoked_at IS NULL',
   session_revoke = 'UPDATE lula_admin_session SET revoked_at = UTC_TIMESTAMP(3) WHERE lula_sid_hash = ? AND revoked_at IS NULL',
+  revoke_user_sessions = 'UPDATE lula_admin_session SET revoked_at = UTC_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL',
+  revoke_user_sessions_keep = 'UPDATE lula_admin_session SET revoked_at = UTC_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL AND lula_sid_hash <> ?',
+  revoke_all_sessions = 'UPDATE lula_admin_session SET revoked_at = UTC_TIMESTAMP(3) WHERE revoked_at IS NULL',
+  revoke_all_sessions_keep = 'UPDATE lula_admin_session SET revoked_at = UTC_TIMESTAMP(3) WHERE revoked_at IS NULL AND lula_sid_hash <> ?',
+  cleanup_sessions = 'DELETE FROM lula_admin_session WHERE expires_at < UTC_TIMESTAMP(3) OR revoked_at IS NOT NULL',
 
   -- 登录日志
   login_log_insert = 'INSERT INTO lula_admin_login_log (user_id, username, ip, user_agent, result, reason) VALUES (?, ?, ?, ?, ?, ?)',
@@ -93,6 +98,33 @@ end
 ---@return table? result, string? err
 function Auth:revoke_session(sid_hash)
   return self.db:execute(SQL.session_revoke, sid_hash)
+end
+
+---comment 吊销指定用户的全部会话 (保留当前会话哈希可选)
+---@param user_id integer
+---@param keep_sid_hash? string
+---@return table? result, string? err
+function Auth:revoke_user_sessions(user_id, keep_sid_hash)
+  if type(keep_sid_hash) == 'string' and keep_sid_hash ~= '' then
+    return self.db:execute(SQL.revoke_user_sessions_keep, user_id, keep_sid_hash)
+  end
+  return self.db:execute(SQL.revoke_user_sessions, user_id)
+end
+
+---comment 吊销全部会话 (保留当前会话哈希可选)
+---@param keep_sid_hash? string
+---@return table? result, string? err
+function Auth:revoke_all_sessions(keep_sid_hash)
+  if type(keep_sid_hash) == 'string' and keep_sid_hash ~= '' then
+    return self.db:execute(SQL.revoke_all_sessions_keep, keep_sid_hash)
+  end
+  return self.db:execute(SQL.revoke_all_sessions)
+end
+
+---comment 清理过期/已撤销会话
+---@return table? result, string? err
+function Auth:cleanup_sessions()
+  return self.db:execute(SQL.cleanup_sessions)
 end
 
 ---comment 写登录审计日志

@@ -96,6 +96,49 @@ function Request.cookie(req, name)
   return nil
 end
 
+---comment 解码 URL 组件 (a+b%20c -> a b c)
+---@param s any
+---@return string
+function Request.url_decode(s)
+  if type(s) ~= 'string' or s == '' then
+    return ''
+  end
+  local text = s:gsub('+', ' ')
+  text = text:gsub('%%(%x%x)', function (hex)
+    return string.char(tonumber(hex, 16))
+  end)
+  return text
+end
+
+---comment 解析查询参数 (a=1&b=2)
+--- 优先 req:get_args() (httpd 已解析), 无结果时解析 get_path() 中的 query string (便于测试与兜底)
+---@param req Lua.Httpd.Server.Request
+---@return table<string, string>
+function Request.query(req)
+  local args = req and req.get_args and req:get_args() or nil
+  if type(args) == 'table' and next(args) ~= nil then
+    return args
+  end
+  local result = { }
+  local path = Request.path(req)
+  local qs = path:match('%?(.*)$')
+  if not qs or qs == '' then
+    return result
+  end
+  for pair in qs:gmatch('[^&]+') do
+    local k, v = pair:match('^([^=]*)=(.*)$')
+    if not k then
+      k, v = pair, ''
+    end
+    k = Request.url_decode(k)
+    v = Request.url_decode(v)
+    if k ~= '' and result[k] == nil then
+      result[k] = v
+    end
+  end
+  return result
+end
+
 ---comment 读取并解析 JSON 请求体
 --- 优先 req:get_body() + ccjson.decode; 无 body 时回退 req:get_args() (httpd 已解析的 JSON/form 参数)
 ---@param req Lua.Httpd.Server.Request

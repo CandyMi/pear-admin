@@ -7,6 +7,7 @@
 --   POST /api/admin/logout      注销 (幂等, 无需登录)
 --   GET  /api/admin/me          当前用户信息 (需登录)
 --   GET  /api/admin/menu        RBAC 菜单树 (需登录)
+-- 系统管理相关路由（用户/角色/权限/日志/仪表盘/设置/个人资料）见 http/routes.lua。
 -- POST 统一校验 X-Requested-With 与 Origin/Host 同源或可信 Origin 白名单 (见 http/security.lua)。
 -- 用法: local Api = require "admin.http.api"; Api.register(server, deps)
 
@@ -14,6 +15,7 @@ local Constants = require "admin.core.constants"
 local Request = require "admin.http.request"
 local Response = require "admin.http.response"
 local Router = require "admin.http.router"
+local Routes = require "admin.http.routes"
 
 local Api = { }
 
@@ -22,6 +24,13 @@ local Api = { }
 ---@field auth Lua.Admin.Auth.Service
 ---@field menu Lua.Admin.Menu.Service
 ---@field guard Lua.Admin.Http.Guard
+---@field profile? Lua.Admin.Services.Profile
+---@field users? Lua.Admin.Services.User
+---@field roles? Lua.Admin.Services.Role
+---@field permissions? Lua.Admin.Services.Permission
+---@field logs? Lua.Admin.Services.Log
+---@field dashboard? Lua.Admin.Services.Dashboard
+---@field settings? Lua.Admin.Services.Setting
 ---@field allowed_origins? table<string, boolean> @可信跨源 Origin 集合 (未传则仅允许同源)
 
 ---comment 注册全部 API 路由
@@ -93,6 +102,9 @@ function Api.register(server, deps)
     end
     Response.send_result(res, menu:menu(user))
   end)
+
+  -- 系统管理 / 个人资料 / 仪表盘 / 系统设置路由
+  Routes.register(server, deps)
 end
 
 return Api
