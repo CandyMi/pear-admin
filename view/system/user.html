@@ -1,0 +1,450 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="userPage" class="pear-container pear-system-page">
+	<div class="layui-card pear-search-card">
+		<div class="layui-card-body">
+			<form class="layui-form pear-search-form" lay-filter="userSearchForm" onsubmit="return false;">
+				<div class="layui-inline">
+					<input type="text" name="keyword" placeholder="用户名 / 昵称 / 邮箱" autocomplete="off" class="layui-input" style="width: 220px;">
+				</div>
+				<div class="layui-inline">
+					<select name="status">
+						<option value="">全部状态</option>
+						<option value="1">启用</option>
+						<option value="0">禁用</option>
+					</select>
+				</div>
+				<div class="layui-inline">
+					<select name="role_id">
+						<option value="">全部角色</option>
+					</select>
+				</div>
+				<div class="layui-inline">
+					<button type="button" class="layui-btn" id="userSearchBtn">查询</button>
+					<button type="button" class="layui-btn layui-btn-primary" id="userResetBtn">重置</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<div class="layui-card pear-table-card" style="margin-top: 10px;">
+		<div class="layui-card-body">
+			<table class="layui-hide" id="userTable" lay-filter="userTable"></table>
+			<div class="pear-pager" id="userPager"></div>
+		</div>
+	</div>
+</div>
+
+<script type="text/html" id="userToolbar">
+	<div class="layui-btn-container">
+		{{# if (layui.auth.hasPerm('system:user:create')) { }}
+		<button class="layui-btn layui-btn-sm" lay-event="create">新增用户</button>
+		{{# } }}
+		<button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">刷新</button>
+	</div>
+</script>
+
+<script type="text/html" id="userBar">
+	<div class="layui-clear-space">
+		{{# if (layui.auth.hasPerm('system:user:update')) { }}
+		<a class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
+		{{# } }}
+		{{# if (layui.auth.hasPerm('system:user:roles')) { }}
+		<a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="roles">分配角色</a>
+		{{# } }}
+		{{# if (layui.auth.hasPerm('system:user:password')) { }}
+		<a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="password">重置密码</a>
+		{{# } }}
+		{{# if (layui.auth.hasPerm('system:user:delete')) { }}
+		<a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="delete">删除</a>
+		{{# } }}
+	</div>
+</script>
+
+<script type="text/html" id="userStatusTpl">
+	<input type="checkbox" lay-skin="switch" lay-filter="userStatus" lay-id="{{= d.id }}" {{= d.status == 1 ? 'checked' : '' }} {{# if (!layui.auth.hasPerm('system:user:status')) { }}disabled{{# } }}>
+</script>
+
+<script>
+	layui.use(['jquery', 'table', 'form', 'layer', 'laypage', 'util', 'tools', 'auth', 'popup'], function () {
+		var $ = layui.jquery,
+			table = layui.table,
+			form = layui.form,
+			layer = layui.layer,
+			laypage = layui.laypage,
+			util = layui.util,
+			tools = layui.tools,
+			auth = layui.auth,
+			popup = layui.popup;
+
+		var state = {
+			page: 1,
+			limit: 10,
+			keyword: '',
+			status: '',
+			role_id: '',
+			total: 0,
+			list: [],
+			roles: []
+		};
+
+		function toQuery(params) {
+			var parts = [];
+			for (var k in params) {
+				if (Object.prototype.hasOwnProperty.call(params, k) && params[k] !== '' && params[k] !== undefined && params[k] !== null) {
+					parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+				}
+			}
+			return parts.length ? ('?' + parts.join('&')) : '';
+		}
+
+		function renderTable() {
+			table.render({
+				elem: '#userTable',
+				id: 'userTable',
+				data: state.list,
+				limit: state.limit,
+				page: false,
+				toolbar: '#userToolbar',
+				defaultToolbar: ['filter', 'exports', 'print'],
+				cellMinWidth: 80,
+				cols: [[
+					{ field: 'id', title: 'ID', width: 70, sort: true, align: 'center' },
+					{ field: 'username', title: '用户名', minWidth: 120, align: 'center' },
+					{ field: 'nickname', title: '昵称', minWidth: 120, align: 'center' },
+					{ field: 'email', title: '邮箱', minWidth: 160, align: 'center' },
+					{
+						field: 'roles', title: '角色', minWidth: 170, align: 'center', templet: function (d) {
+							var roles = d.roles || [];
+							if (!roles.length) {
+								return '<span class="pear-desc">未分配</span>';
+							}
+							var names = [];
+							roles.forEach(function (r) {
+								names.push(util.escape(r.name || r.code || ''));
+							});
+							return names.join('、');
+						}
+					},
+					{ field: 'status', title: '状态', width: 100, templet: '#userStatusTpl', align: 'center' },
+					{
+						field: 'last_login_at', title: '最后登录', width: 170, align: 'center', templet: function (d) {
+							return tools.formatDateTime(d.last_login_at);
+						}
+					},
+					{ field: 'last_login_ip', title: '最后登录 IP', width: 140, align: 'center', templet: function (d) {
+						return util.escape(d.last_login_ip || '-');
+					} },
+					{ fixed: 'right', title: '操作', width: 290, toolbar: '#userBar', align: 'center' }
+				]],
+				done: function () {
+					form.render('checkbox');
+				}
+			});
+		}
+
+		function renderPager() {
+			laypage.render({
+				elem: 'userPager',
+				count: state.total,
+				limit: state.limit,
+				curr: state.page,
+				limits: [10, 20, 50, 100],
+				layout: ['count', 'prev', 'page', 'next', 'limit', 'skip'],
+				jump: function (obj, first) {
+					if (first) {
+						return;
+					}
+					state.page = obj.curr;
+					state.limit = obj.limit;
+					loadUsers();
+				}
+			});
+		}
+
+		function loadUsers() {
+			var params = { page: state.page, limit: state.limit };
+			if (state.keyword) params.keyword = state.keyword;
+			if (state.status !== '') params.status = state.status;
+			if (state.role_id !== '') params.role_id = state.role_id;
+			auth.get('/users' + toQuery(params)).then(function (data) {
+				data = data || {};
+				state.list = data.list || [];
+				state.total = data.total || 0;
+				state.page = data.page || state.page;
+				state.limit = data.limit || state.limit;
+				renderTable();
+				renderPager();
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载用户列表失败');
+				}
+			});
+		}
+
+		function loadRoles() {
+			return auth.get('/roles').then(function (data) {
+				state.roles = (data && data.list) || [];
+				var $sel = $('#userPage select[name="role_id"]');
+				state.roles.forEach(function (r) {
+					$sel.append($('<option>').val(r.id).text(r.name || r.code || ''));
+				});
+				form.render('select');
+			}).catch(function () {
+				// 无角色列表权限时忽略, 保留"全部角色"
+			});
+		}
+
+		function buildRoleCheckboxes(checkedMap, name) {
+			var html = '';
+			if (!state.roles.length) {
+				return '<div class="pear-desc" style="padding: 10px 0;">暂无可分配角色</div>';
+			}
+			state.roles.forEach(function (r) {
+				var checked = checkedMap && checkedMap[r.id] ? ' checked' : '';
+				html += '<div style="margin-bottom: 10px;">' +
+					'<input type="checkbox" name="' + name + '" value="' + r.id + '" lay-skin="primary" title="' +
+					util.escape((r.name || r.code || '') + (r.status == 1 ? '' : '（已禁用）')) + '"' + checked + '>' +
+					'</div>';
+			});
+			return html;
+		}
+
+		function openUserForm(row) {
+			var isEdit = !!row;
+			var html = '<div class="pear-form-box"><form class="layui-form" lay-filter="userEditForm" onsubmit="return false;">';
+			html += '<div class="layui-form-item"><label class="layui-form-label">用户名</label><div class="layui-input-block">' +
+				'<input type="text" name="username" class="layui-input" value="' + (isEdit ? util.escape(row.username) : '') + '"' +
+				(isEdit ? ' disabled' : ' placeholder="登录账号，创建后不可修改"') + '></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">昵称</label><div class="layui-input-block">' +
+				'<input type="text" name="nickname" class="layui-input" value="' + (isEdit ? util.escape(row.nickname || '') : '') +
+				'" placeholder="显示名称"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">邮箱</label><div class="layui-input-block">' +
+				'<input type="text" name="email" class="layui-input" value="' + (isEdit ? util.escape(row.email || '') : '') +
+				'" placeholder="选填"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">头像地址</label><div class="layui-input-block">' +
+				'<input type="text" name="avatar" class="layui-input" value="' + (isEdit ? util.escape(row.avatar || '') : '') +
+				'" placeholder="选填，图片 URL"></div></div>';
+			if (!isEdit) {
+				html += '<div class="layui-form-item"><label class="layui-form-label">初始密码</label><div class="layui-input-block">' +
+					'<input type="password" name="password" class="layui-input" autocomplete="new-password" placeholder="6-256 位"></div></div>';
+				html += '<div class="layui-form-item"><label class="layui-form-label">状态</label><div class="layui-input-block">' +
+					'<select name="status"><option value="1">启用</option><option value="0">禁用</option></select></div></div>';
+				html += '<div class="layui-form-item"><label class="layui-form-label">角色</label><div class="layui-input-block">' +
+					buildRoleCheckboxes(null, 'role_ids') + '</div></div>';
+			}
+			html += '</form></div>';
+
+			layer.open({
+				type: 1,
+				title: isEdit ? '编辑用户' : '新增用户',
+				area: ['560px', 'auto'],
+				maxHeight: $(window).height() - 60,
+				content: html,
+				btn: ['保存', '取消'],
+				success: function () {
+					form.render();
+				},
+				yes: function (index, layero) {
+					var $layero = $(layero);
+					var payload = {
+						username: $.trim($layero.find('[name="username"]').val()),
+						nickname: $.trim($layero.find('[name="nickname"]').val()),
+						email: $.trim($layero.find('[name="email"]').val()),
+						avatar: $.trim($layero.find('[name="avatar"]').val())
+					};
+					var url;
+					if (isEdit) {
+						payload.id = row.id;
+						url = '/users/update';
+					} else {
+						payload.password = $layero.find('[name="password"]').val();
+						payload.status = parseInt($layero.find('[name="status"]').val(), 10);
+						var roleIds = [];
+						$layero.find('[name="role_ids"]:checked').each(function () {
+							roleIds.push(parseInt($(this).val(), 10));
+						});
+						payload.role_ids = roleIds;
+						url = '/users/create';
+					}
+					if (!isEdit && !payload.username) {
+						popup.warning('请输入用户名');
+						return;
+					}
+					if (!isEdit && (!payload.password || payload.password.length < 6)) {
+						popup.warning('密码长度至少 6 位');
+						return;
+					}
+					if (!payload.nickname) {
+						popup.warning('请输入昵称');
+						return;
+					}
+					auth.post(url, payload).then(function () {
+						layer.close(index);
+						popup.success(isEdit ? '保存成功' : '新增成功');
+						loadUsers();
+					}).catch(function (err) {
+						if (err && err.code !== 401) {
+							popup.failure(err.msg || '保存失败');
+						}
+					});
+				}
+			});
+		}
+
+		function openRoleAssign(row) {
+			var checkedMap = {};
+			(row.roles || []).forEach(function (r) {
+				checkedMap[r.id] = true;
+			});
+			var html = '<div class="pear-form-box"><form class="layui-form" onsubmit="return false;">' +
+				buildRoleCheckboxes(checkedMap, 'role_ids') + '</form></div>';
+			layer.open({
+				type: 1,
+				title: '分配角色 - ' + util.escape(row.username),
+				area: ['420px', 'auto'],
+				maxHeight: $(window).height() - 60,
+				content: html,
+				btn: ['保存', '取消'],
+				success: function () {
+					form.render('checkbox');
+				},
+				yes: function (index, layero) {
+					var roleIds = [];
+					$(layero).find('[name="role_ids"]:checked').each(function () {
+						roleIds.push(parseInt($(this).val(), 10));
+					});
+					auth.post('/users/roles', { id: row.id, role_ids: roleIds }).then(function () {
+						layer.close(index);
+						popup.success('角色已更新');
+						loadUsers();
+					}).catch(function (err) {
+						if (err && err.code !== 401) {
+							popup.failure(err.msg || '分配失败');
+						}
+					});
+				}
+			});
+		}
+
+		function openResetPassword(row) {
+			var html = '<div class="pear-form-box"><form class="layui-form" onsubmit="return false;">' +
+				'<div class="layui-form-item"><label class="layui-form-label">新密码</label><div class="layui-input-block">' +
+				'<input type="password" name="password" class="layui-input" autocomplete="new-password" placeholder="6-256 位"></div></div>' +
+				'<div class="pear-form-tip">重置后该用户的其他登录会话将立即失效</div>' +
+				'</form></div>';
+			layer.open({
+				type: 1,
+				title: '重置密码 - ' + util.escape(row.username),
+				area: ['480px', 'auto'],
+				content: html,
+				btn: ['确认重置', '取消'],
+				success: function () {
+					form.render();
+				},
+				yes: function (index, layero) {
+					var password = $(layero).find('[name="password"]').val();
+					if (!password || password.length < 6) {
+						popup.warning('密码长度至少 6 位');
+						return;
+					}
+					auth.post('/users/password', { id: row.id, password: password }).then(function () {
+						layer.close(index);
+						popup.success('密码已重置');
+					}).catch(function (err) {
+						if (err && err.code !== 401) {
+							popup.failure(err.msg || '重置失败');
+						}
+					});
+				}
+			});
+		}
+
+		function confirmDelete(row) {
+			layer.confirm('确定删除用户「' + util.escape(row.username) + '」吗？该操作不可恢复。', {
+				icon: 3,
+				title: '删除确认'
+			}, function (index) {
+				auth.post('/users/delete', { id: row.id }).then(function () {
+					layer.close(index);
+					popup.success('删除成功');
+					loadUsers();
+				}).catch(function (err) {
+					if (err && err.code !== 401) {
+						popup.failure(err.msg || '删除失败');
+					}
+				});
+			});
+		}
+
+		// 工具栏事件
+		table.on('toolbar(userTable)', function (obj) {
+			if (obj.event === 'create') {
+				openUserForm(null);
+			} else if (obj.event === 'refresh') {
+				loadUsers();
+			}
+		});
+
+		// 行内操作
+		table.on('tool(userTable)', function (obj) {
+			var row = obj.data;
+			if (obj.event === 'edit') {
+				openUserForm(row);
+			} else if (obj.event === 'roles') {
+				openRoleAssign(row);
+			} else if (obj.event === 'password') {
+				openResetPassword(row);
+			} else if (obj.event === 'delete') {
+				confirmDelete(row);
+			}
+		});
+
+		// 启用/禁用开关
+		form.on('switch(userStatus)', function (obj) {
+			var id = parseInt($(obj.elem).attr('lay-id'), 10);
+			var status = obj.elem.checked ? 1 : 0;
+			auth.post('/users/status', { id: id, status: status }).then(function () {
+				popup.success(status === 1 ? '已启用' : '已禁用');
+			}).catch(function (err) {
+				obj.elem.checked = !obj.elem.checked;
+				form.render('checkbox');
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '操作失败');
+				}
+			});
+		});
+
+		// 搜索 / 重置
+		$('#userPage #userSearchBtn').on('click', function () {
+			state.keyword = $.trim($('#userPage input[name="keyword"]').val());
+			state.status = $('#userPage select[name="status"]').val();
+			state.role_id = $('#userPage select[name="role_id"]').val();
+			state.page = 1;
+			loadUsers();
+		});
+
+		$('#userPage #userResetBtn').on('click', function () {
+			$('#userPage input[name="keyword"]').val('');
+			$('#userPage select[name="status"]').val('');
+			$('#userPage select[name="role_id"]').val('');
+			form.render('select');
+			state.keyword = '';
+			state.status = '';
+			state.role_id = '';
+			state.page = 1;
+			loadUsers();
+		});
+
+		// 初始化: 先加载当前用户权限缓存, 再加载角色与用户列表
+		auth.me().then(function () {
+			return loadRoles();
+		}).then(function () {
+			loadUsers();
+		}).catch(function (err) {
+			if (err && err.code !== 401) {
+				popup.failure(err.msg || '页面初始化失败');
+			}
+		});
+	});
+</script>

@@ -1,0 +1,327 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="settingPage" class="pear-container pear-system-page">
+	<div id="settingNoPerm" class="layui-card" style="display: none;">
+		<div class="layui-card-body" style="padding: 40px; text-align: center;">
+			<a class="pear-desc">当前账号没有访问系统设置的权限</a>
+		</div>
+	</div>
+
+	<div id="settingContent">
+		<div class="layui-card" id="settingParamCard" style="display: none;">
+			<div class="layui-card-header">基础设置</div>
+			<div class="layui-card-body">
+				<div class="pear-desc" style="margin-bottom: 12px;">这里保存的是运行时业务参数（存于数据库）；数据库连接、监听端口、CORS、会话有效期等启动配置仍由 config/admin.json 或环境变量管理。</div>
+				<form class="layui-form" id="settingForm" onsubmit="return false;">
+					<div id="settingFields"></div>
+					<div class="layui-form-item">
+						<div class="layui-input-block">
+							<button type="button" class="layui-btn" id="settingSaveBtn" data-perm="system:setting:update">保存设置</button>
+						</div>
+					</div>
+				</form>
+			</div>
+		</div>
+
+		<div class="layui-card pear-danger-card" id="dangerCard" style="display: none; margin-top: 10px;">
+			<div class="layui-card-header pear-danger-header">
+				<i class="layui-icon layui-icon-tips"></i>
+				<span>危险操作</span>
+			</div>
+			<div class="layui-card-body">
+				<div class="pear-danger-tip">
+					<i class="layui-icon layui-icon-tips"></i>
+					<div>以下操作仅超级管理员可执行，执行前会再次确认；所有操作均写入操作审计日志，请谨慎处理。</div>
+				</div>
+
+				<div class="pear-danger-item">
+					<div class="pear-danger-main">
+						<div class="pear-danger-item-title">强制全部用户下线</div>
+						<div class="pear-danger-hint">吊销全部登录会话，所有用户需重新登录；可选择保留当前登录会话。</div>
+					</div>
+					<button type="button" class="layui-btn layui-btn-danger layui-btn-sm" id="dangerRevokeBtn" data-perm="system:setting:danger:logout">执行</button>
+				</div>
+
+				<div class="pear-danger-item">
+					<div class="pear-danger-main">
+						<div class="pear-danger-item-title">清理过期会话与登录 Challenge</div>
+						<div class="pear-danger-hint">删除已过期或已撤销的登录会话与已过期的登录 Challenge，不影响有效登录。</div>
+					</div>
+					<button type="button" class="layui-btn layui-btn-danger layui-btn-sm" id="dangerCleanupBtn" data-perm="system:setting:danger:cleanup">执行</button>
+				</div>
+
+				<div class="pear-danger-item">
+					<div class="pear-danger-main">
+						<div class="pear-danger-item-title">清理历史登录日志</div>
+						<div class="pear-danger-hint">按保留天数删除更早的登录日志（最少保留 7 天，删除后不可恢复；操作日志不受影响）。</div>
+					</div>
+					<button type="button" class="layui-btn layui-btn-danger layui-btn-sm" id="dangerClearLogsBtn" data-perm="system:setting:danger:log">执行</button>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<script>
+	layui.use(['jquery', 'form', 'layer', 'util', 'auth', 'popup'], function () {
+		var $ = layui.jquery,
+			form = layui.form,
+			layer = layui.layer,
+			util = layui.util,
+			auth = layui.auth,
+			popup = layui.popup;
+
+		var $page = $('#settingPage');
+
+		var FIELD_DEFS = {
+			site_name: { type: 'text', maxlength: 64 },
+			site_announcement: { type: 'textarea', maxlength: 500 },
+			page_size: { type: 'number', min: 5, max: 100 }
+		};
+
+		function applyPerm() {
+			$page.find('[data-perm]').each(function () {
+				if (!auth.hasPerm($(this).attr('data-perm'))) {
+					$(this).remove();
+				}
+			});
+		}
+
+		function buildField(item) {
+			var key = item.key;
+			var def = FIELD_DEFS[key] || {
+				type: item.value_type === 'int' ? 'number' : 'text',
+				maxlength: 255
+			};
+			var value = item.value === undefined || item.value === null ? '' : String(item.value);
+			var control;
+			if (def.type === 'textarea') {
+				control = '<textarea data-setting-key="' + util.escape(key) + '" class="layui-textarea" maxlength="' + def.maxlength + '">' +
+					util.escape(value) + '</textarea>';
+			} else if (def.type === 'number') {
+				var extra = '';
+				if (def.min !== undefined) extra += ' min="' + def.min + '"';
+				if (def.max !== undefined) extra += ' max="' + def.max + '"';
+				control = '<input type="number" data-setting-key="' + util.escape(key) + '" class="layui-input" value="' +
+					util.escape(value) + '"' + extra + '>';
+			} else {
+				control = '<input type="text" data-setting-key="' + util.escape(key) + '" class="layui-input" maxlength="' +
+					(def.maxlength || 255) + '" value="' + util.escape(value) + '">';
+			}
+			var hint = '';
+			if (key === 'site_announcement') {
+				hint = '<div class="pear-form-tip" style="margin-left: 110px;">显示在仪表盘顶部，留空则不显示公告</div>';
+			}
+			return '<div class="layui-form-item">' +
+				'<label class="layui-form-label">' + util.escape(item.remark || key) + '</label>' +
+				'<div class="layui-input-block">' + control + '</div></div>' + hint;
+		}
+
+		function loadSettings() {
+			auth.get('/settings').then(function (data) {
+				var items = (data && data.items) || [];
+				var html = '';
+				items.forEach(function (item) {
+					html += buildField(item);
+				});
+				$page.find('#settingFields').html(html);
+				$page.find('#settingParamCard').show();
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载系统设置失败');
+				}
+			});
+		}
+
+		// 危险操作按钮统一使用警示红
+		function styleDangerButtons(layero) {
+			$(layero).find('.layui-layer-btn0').css({
+				'background-color': '#d93b3b',
+				'border-color': '#d93b3b'
+			});
+		}
+
+		// 危险操作两段确认: 第一步确认并填写选项, 弹出再次确认提示后提交
+		function openDangerConfirm(opt) {
+			var html = '<div class="pear-danger-dialog">' +
+				'<div class="pear-danger-dialog-desc">' + util.escape(opt.desc || '') + '</div>' +
+				(opt.extraHtml || '') +
+				'</div>';
+
+			layer.open({
+				type: 1,
+				title: opt.title || '危险操作确认',
+				area: ['520px', 'auto'],
+				maxHeight: $(window).height() - 60,
+				content: html,
+				btn: ['确认执行', '取消'],
+				success: function (layero) {
+					styleDangerButtons(layero);
+					if (form && form.render) {
+						form.render('checkbox');
+					}
+				},
+				yes: function (index, layero) {
+					var $layero = $(layero);
+					var payload = opt.buildPayload ? opt.buildPayload($layero) : {};
+					if (payload === null) {
+						return;
+					}
+					var confirmText = typeof opt.confirmText === 'function'
+						? opt.confirmText(payload)
+						: (opt.confirmText || ('确定要执行「' + (opt.title || '危险操作') + '」吗？'));
+					var confirmHtml = '<div class="pear-danger-confirm">' + util.escape(confirmText) + '</div>';
+					layer.open({
+						type: 1,
+						title: '再次确认',
+						area: ['400px', 'auto'],
+						shade: 0.5,
+						shadeClose: false,
+						content: confirmHtml,
+						btn: ['确认执行', '取消'],
+						success: function (confirmLayero) {
+							styleDangerButtons(confirmLayero);
+						},
+						yes: function (confirmIndex) {
+							layer.close(confirmIndex);
+							auth.post(opt.url, payload).then(function (data) {
+								layer.close(index);
+								if (opt.onSuccess) {
+									opt.onSuccess(data || {});
+								}
+							}).catch(function (err) {
+								if (err && err.code !== 401) {
+									popup.failure(err.msg || '操作失败');
+								}
+							});
+						}
+					});
+				}
+			});
+		}
+
+		// 保存设置
+		$page.on('click', '#settingSaveBtn', function () {
+			var values = {};
+			$page.find('#settingFields [data-setting-key]').each(function () {
+				values[$(this).attr('data-setting-key')] = $(this).val();
+			});
+			if (Object.keys(values).length === 0) {
+				popup.warning('没有可保存的设置项');
+				return;
+			}
+			auth.post('/settings/update', { values: values }).then(function () {
+				popup.success('设置已保存');
+				loadSettings();
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '保存失败');
+				}
+			});
+		});
+
+		// 危险操作: 强制全部下线
+		$page.on('click', '#dangerRevokeBtn', function () {
+			openDangerConfirm({
+				title: '强制全部用户下线',
+				desc: '将吊销全部登录会话，所有用户（包括其他浏览器中的当前账号）需要重新登录。',
+				extraHtml: '<div class="pear-danger-option">' +
+					'<div class="pear-danger-option-label">下线范围</div>' +
+					'<input type="checkbox" name="keep_current" lay-skin="primary" title="保留当前登录会话" checked>' +
+					'<div class="pear-danger-hint" style="margin-top: 6px;">不勾选时当前会话也会失效，执行后需重新登录</div>' +
+					'</div>',
+				url: '/settings/danger/revoke-sessions',
+				buildPayload: function ($layero) {
+					return { keep_current: $layero.find('[name="keep_current"]').is(':checked') ? 1 : 0 };
+				},
+				confirmText: function (payload) {
+					return payload.keep_current
+						? '确定要强制下线其他用户的全部会话吗？该操作执行后不可撤销。'
+						: '确定要强制下线全部用户（包括当前登录）吗？执行后当前会话也会失效，需要重新登录。';
+				},
+				onSuccess: function (data) {
+					if (data.keep_current === false) {
+						popup.success('已下线全部用户，请重新登录', function () {
+							location.href = '/login.html';
+						});
+					} else {
+						popup.success('已强制下线 ' + (data.revoked || 0) + ' 个会话');
+						loadSettings();
+					}
+				}
+			});
+		});
+
+		// 危险操作: 清理过期会话与 Challenge
+		$page.on('click', '#dangerCleanupBtn', function () {
+			openDangerConfirm({
+				title: '清理过期会话与登录 Challenge',
+				desc: '将删除已过期/已撤销的登录会话与已过期的登录 Challenge，不影响有效登录状态。',
+				url: '/settings/danger/cleanup',
+				buildPayload: function () {
+					return {};
+				},
+				confirmText: '确定要清理已过期的会话与登录 Challenge 吗？该操作不会影响有效登录状态。',
+				onSuccess: function (data) {
+					popup.success('已清理会话 ' + (data.sessions || 0) + ' 条、Challenge ' + (data.challenges || 0) + ' 条');
+				}
+			});
+		});
+
+		// 危险操作: 清理历史登录日志
+		$page.on('click', '#dangerClearLogsBtn', function () {
+			openDangerConfirm({
+				title: '清理历史登录日志',
+				desc: '将删除指定天数之前的登录日志，删除后不可恢复（操作日志不受影响）。',
+				extraHtml: '<div class="pear-danger-option">' +
+					'<div class="pear-danger-option-label">保留天数</div>' +
+					'<input type="number" name="days" class="layui-input" value="90" min="7" max="3650">' +
+					'<div class="pear-danger-hint" style="margin-top: 6px;">最少保留 7 天，最多保留 3650 天</div>' +
+					'</div>',
+				url: '/settings/danger/clear-logs',
+				buildPayload: function ($layero) {
+					var days = parseInt($layero.find('[name="days"]').val(), 10);
+					if (isNaN(days) || days < 7 || days > 3650) {
+						popup.warning('保留天数需为 7-3650 的整数');
+						return null;
+					}
+					return { days: days };
+				},
+				confirmText: function (payload) {
+					return '确定要清理 ' + payload.days + ' 天前的登录日志吗？删除后不可恢复。';
+				},
+				onSuccess: function (data) {
+					popup.success('已清理 ' + (data.deleted || 0) + ' 条 ' + (data.days || '') + ' 天前的登录日志');
+				}
+			});
+		});
+
+		auth.me().then(function () {
+			applyPerm();
+			var user = auth.currentUser() || {};
+			var isSuper = user.is_super === true;
+			var canView = auth.hasPerm('system:setting:view');
+			if (!canView && !isSuper) {
+				$page.find('#settingContent').hide();
+				$page.find('#settingNoPerm').show();
+				return;
+			}
+			if (canView) {
+				loadSettings();
+			} else {
+				$page.find('#settingParamCard').show();
+				$page.find('#settingSaveBtn').remove();
+				$page.find('#settingFields').html('<div class="pear-desc" style="padding: 8px 0 16px 110px;">缺少查看/保存系统设置的权限</div>');
+			}
+			if (isSuper) {
+				$page.find('#dangerCard').show();
+			} else {
+				$page.find('#dangerCard').remove();
+			}
+		}).catch(function (err) {
+			if (err && err.code !== 401) {
+				popup.failure(err.msg || '页面初始化失败');
+			}
+		});
+	});
+</script>

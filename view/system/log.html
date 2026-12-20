@@ -1,0 +1,372 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="logPage" class="pear-container pear-system-page">
+	<div id="logNoPerm" class="layui-card" style="display: none;">
+		<div class="layui-card-body" style="padding: 40px; text-align: center;">
+			<a class="pear-desc">当前账号没有查看日志的权限</a>
+		</div>
+	</div>
+
+	<div id="logTabs" class="layui-tab layui-tab-brief" lay-filter="logTab">
+		<ul class="layui-tab-title">
+			<li class="layui-this" lay-id="login">登录日志</li>
+			<li lay-id="operation">操作日志</li>
+		</ul>
+		<div class="layui-tab-content">
+			<div class="layui-tab-item layui-show" id="loginLogPanel">
+				<div class="layui-card pear-search-card">
+					<div class="layui-card-body">
+						<form class="layui-form pear-search-form" onsubmit="return false;">
+							<div class="layui-inline">
+								<input type="text" name="username" placeholder="用户名" autocomplete="off" class="layui-input" style="width: 150px;">
+							</div>
+							<div class="layui-inline">
+								<input type="text" name="ip" placeholder="IP 地址" autocomplete="off" class="layui-input" style="width: 150px;">
+							</div>
+							<div class="layui-inline">
+								<select name="result">
+									<option value="">全部结果</option>
+									<option value="1">成功</option>
+									<option value="0">失败</option>
+								</select>
+							</div>
+							<div class="layui-inline">
+								<input type="date" name="start" class="layui-input" style="width: 150px;" title="开始日期">
+							</div>
+							<div class="layui-inline">
+								<input type="date" name="end" class="layui-input" style="width: 150px;" title="结束日期">
+							</div>
+							<div class="layui-inline">
+								<button type="button" class="layui-btn" id="loginSearchBtn">查询</button>
+								<button type="button" class="layui-btn layui-btn-primary" id="loginResetBtn">重置</button>
+							</div>
+						</form>
+					</div>
+				</div>
+				<div class="layui-card pear-table-card" style="margin-top: 10px;">
+					<div class="layui-card-body">
+						<table class="layui-hide" id="loginLogTable" lay-filter="loginLogTable"></table>
+						<div class="pear-pager" id="loginLogPager"></div>
+					</div>
+				</div>
+			</div>
+
+			<div class="layui-tab-item" id="operationLogPanel">
+				<div class="layui-card pear-search-card">
+					<div class="layui-card-body">
+						<form class="layui-form pear-search-form" onsubmit="return false;">
+							<div class="layui-inline">
+								<input type="text" name="username" placeholder="操作人" autocomplete="off" class="layui-input" style="width: 150px;">
+							</div>
+							<div class="layui-inline">
+								<input type="text" name="action" placeholder="操作标识，如 user:create" autocomplete="off" class="layui-input" style="width: 200px;">
+							</div>
+							<div class="layui-inline">
+								<select name="result">
+									<option value="">全部结果</option>
+									<option value="1">成功</option>
+									<option value="0">失败</option>
+								</select>
+							</div>
+							<div class="layui-inline">
+								<input type="date" name="start" class="layui-input" style="width: 150px;" title="开始日期">
+							</div>
+							<div class="layui-inline">
+								<input type="date" name="end" class="layui-input" style="width: 150px;" title="结束日期">
+							</div>
+							<div class="layui-inline">
+								<button type="button" class="layui-btn" id="operationSearchBtn">查询</button>
+								<button type="button" class="layui-btn layui-btn-primary" id="operationResetBtn">重置</button>
+							</div>
+						</form>
+					</div>
+				</div>
+				<div class="layui-card pear-table-card" style="margin-top: 10px;">
+					<div class="layui-card-body">
+						<table class="layui-hide" id="operationLogTable" lay-filter="operationLogTable"></table>
+						<div class="pear-pager" id="operationLogPager"></div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<script>
+	layui.use(['jquery', 'table', 'form', 'element', 'laypage', 'util', 'tools', 'auth', 'popup'], function () {
+		var $ = layui.jquery,
+			table = layui.table,
+			form = layui.form,
+			element = layui.element,
+			laypage = layui.laypage,
+			util = layui.util,
+			tools = layui.tools,
+			auth = layui.auth,
+			popup = layui.popup;
+
+		var canLogin = false;
+		var canOperation = false;
+
+		var loginState = { page: 1, limit: 10, total: 0, keyword: {}, list: [] };
+		var operationState = { page: 1, limit: 10, total: 0, filters: {}, list: [] };
+
+		function toQuery(params) {
+			var parts = [];
+			for (var k in params) {
+				if (Object.prototype.hasOwnProperty.call(params, k) && params[k] !== '' && params[k] !== undefined && params[k] !== null) {
+					parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+				}
+			}
+			return parts.length ? ('?' + parts.join('&')) : '';
+		}
+
+		function pad(n) {
+			return n < 10 ? '0' + n : '' + n;
+		}
+
+		// 本地日期 -> UTC 'YYYY-MM-DD HH:MM:SS' (结束日期取次日 00:00:00 作为开区间上界)
+		function localDateToUtcSql(dateStr, isEnd) {
+			if (!dateStr) {
+				return '';
+			}
+			var parts = String(dateStr).split('-');
+			if (parts.length !== 3) {
+				return '';
+			}
+			var d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+			if (isNaN(d.getTime())) {
+				return '';
+			}
+			if (isEnd) {
+				d.setDate(d.getDate() + 1);
+			}
+			return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) +
+				' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds());
+		}
+
+		function resultTag(result) {
+			return result == 1
+				? '<span class="pear-tag pear-tag-ok">成功</span>'
+				: '<span class="pear-tag pear-tag-fail">失败</span>';
+		}
+
+		// ── 登录日志 ─────────────────────────────────────────────────────
+		function renderLoginTable() {
+			table.render({
+				elem: '#loginLogTable',
+				id: 'loginLogTable',
+				data: loginState.list,
+				page: false,
+				cellMinWidth: 80,
+				cols: [[
+					{ field: 'id', title: 'ID', width: 80, sort: true, align: 'center' },
+					{ field: 'username', title: '用户名', minWidth: 120, align: 'center', templet: function (d) {
+						return util.escape(d.username || '-');
+					} },
+					{ field: 'ip', title: 'IP', width: 140, align: 'center', templet: function (d) {
+						return util.escape(d.ip || '-');
+					} },
+					{ field: 'result', title: '结果', width: 90, align: 'center', templet: function (d) {
+						return resultTag(d.result);
+					} },
+					{ field: 'reason', title: '原因码', width: 140, align: 'center', templet: function (d) {
+						return util.escape(d.reason || '-');
+					} },
+					{ field: 'user_agent', title: 'User-Agent', minWidth: 220, align: 'center', templet: function (d) {
+						return util.escape(d.user_agent || '-');
+					} },
+					{ field: 'created_at', title: '时间', width: 175, align: 'center', templet: function (d) {
+						return tools.formatDateTime(d.created_at);
+					} }
+				]]
+			});
+		}
+
+		function renderLoginPager() {
+			laypage.render({
+				elem: 'loginLogPager',
+				count: loginState.total,
+				limit: loginState.limit,
+				curr: loginState.page,
+				limits: [10, 20, 50, 100],
+				layout: ['count', 'prev', 'page', 'next', 'limit', 'skip'],
+				jump: function (obj, first) {
+					if (first) return;
+					loginState.page = obj.curr;
+					loginState.limit = obj.limit;
+					loadLoginLogs();
+				}
+			});
+		}
+
+		function loadLoginLogs() {
+			if (!canLogin) return;
+			var params = $.extend({ page: loginState.page, limit: loginState.limit }, loginState.keyword);
+			auth.get('/login-logs' + toQuery(params)).then(function (data) {
+				data = data || {};
+				loginState.list = data.list || [];
+				loginState.total = data.total || 0;
+				loginState.page = data.page || loginState.page;
+				loginState.limit = data.limit || loginState.limit;
+				renderLoginTable();
+				renderLoginPager();
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载登录日志失败');
+				}
+			});
+		}
+
+		// ── 操作日志 ─────────────────────────────────────────────────────
+		function renderOperationTable() {
+			table.render({
+				elem: '#operationLogTable',
+				id: 'operationLogTable',
+				data: operationState.list,
+				page: false,
+				cellMinWidth: 80,
+				cols: [[
+					{ field: 'id', title: 'ID', width: 80, sort: true, align: 'center' },
+					{ field: 'username', title: '操作人', width: 120, align: 'center', templet: function (d) {
+						return util.escape(d.username || '-');
+					} },
+					{ field: 'action', title: '操作', width: 180, align: 'center', templet: function (d) {
+						return util.escape(d.action || '-');
+					} },
+					{ field: 'target', title: '对象', width: 140, align: 'center', templet: function (d) {
+						return util.escape(d.target || '-');
+					} },
+					{ field: 'detail', title: '详情', minWidth: 220, align: 'center', templet: function (d) {
+						return util.escape(d.detail || '-');
+					} },
+					{ field: 'ip', title: 'IP', width: 130, align: 'center', templet: function (d) {
+						return util.escape(d.ip || '-');
+					} },
+					{ field: 'result', title: '结果', width: 90, align: 'center', templet: function (d) {
+						return resultTag(d.result);
+					} },
+					{ field: 'created_at', title: '时间', width: 175, align: 'center', templet: function (d) {
+						return tools.formatDateTime(d.created_at);
+					} }
+				]]
+			});
+		}
+
+		function renderOperationPager() {
+			laypage.render({
+				elem: 'operationLogPager',
+				count: operationState.total,
+				limit: operationState.limit,
+				curr: operationState.page,
+				limits: [10, 20, 50, 100],
+				layout: ['count', 'prev', 'page', 'next', 'limit', 'skip'],
+				jump: function (obj, first) {
+					if (first) return;
+					operationState.page = obj.curr;
+					operationState.limit = obj.limit;
+					loadOperationLogs();
+				}
+			});
+		}
+
+		function loadOperationLogs() {
+			if (!canOperation) return;
+			var params = $.extend({ page: operationState.page, limit: operationState.limit }, operationState.filters);
+			auth.get('/operation-logs' + toQuery(params)).then(function (data) {
+				data = data || {};
+				operationState.list = data.list || [];
+				operationState.total = data.total || 0;
+				operationState.page = data.page || operationState.page;
+				operationState.limit = data.limit || operationState.limit;
+				renderOperationTable();
+				renderOperationPager();
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载操作日志失败');
+				}
+			});
+		}
+
+		// 登录日志筛选
+		$('#logPage #loginSearchBtn').on('click', function () {
+			var $panel = $('#loginLogPanel');
+			loginState.keyword = {
+				username: $.trim($panel.find('input[name="username"]').val()),
+				ip: $.trim($panel.find('input[name="ip"]').val()),
+				result: $panel.find('select[name="result"]').val(),
+				start: localDateToUtcSql($panel.find('input[name="start"]').val(), false),
+				end: localDateToUtcSql($panel.find('input[name="end"]').val(), true)
+			};
+			loginState.page = 1;
+			loadLoginLogs();
+		});
+		$('#logPage #loginResetBtn').on('click', function () {
+			var $panel = $('#loginLogPanel');
+			$panel.find('input[name="username"], input[name="ip"], input[name="start"], input[name="end"]').val('');
+			$panel.find('select[name="result"]').val('');
+			form.render('select');
+			loginState.keyword = {};
+			loginState.page = 1;
+			loadLoginLogs();
+		});
+
+		// 操作日志筛选
+		$('#logPage #operationSearchBtn').on('click', function () {
+			var $panel = $('#operationLogPanel');
+			operationState.filters = {
+				username: $.trim($panel.find('input[name="username"]').val()),
+				action: $.trim($panel.find('input[name="action"]').val()),
+				result: $panel.find('select[name="result"]').val(),
+				start: localDateToUtcSql($panel.find('input[name="start"]').val(), false),
+				end: localDateToUtcSql($panel.find('input[name="end"]').val(), true)
+			};
+			operationState.page = 1;
+			loadOperationLogs();
+		});
+		$('#logPage #operationResetBtn').on('click', function () {
+			var $panel = $('#operationLogPanel');
+			$panel.find('input[name="username"], input[name="action"], input[name="start"], input[name="end"]').val('');
+			$panel.find('select[name="result"]').val('');
+			form.render('select');
+			operationState.filters = {};
+			operationState.page = 1;
+			loadOperationLogs();
+		});
+
+		auth.me().then(function () {
+			canLogin = auth.hasPerm('system:log:list');
+			canOperation = auth.hasPerm('system:log:operation');
+			if (!canLogin && !canOperation) {
+				$('#logPage #logTabs').hide();
+				$('#logPage #logNoPerm').show();
+				return;
+			}
+			var $items = $('#logPage #logTabs > .layui-tab-title > li');
+			$items.each(function () {
+				var id = $(this).attr('lay-id');
+				if (id === 'login' && !canLogin) $(this).remove();
+				if (id === 'operation' && !canOperation) $(this).remove();
+			});
+			var $panels = $('#logPage #logTabs > .layui-tab-content > .layui-tab-item');
+			$panels.removeClass('layui-show');
+			if (!canOperation) {
+				$('#logPage #operationLogPanel').remove();
+			}
+			if (canLogin) {
+				$('#logPage #loginLogPanel').addClass('layui-show');
+				loadLoginLogs();
+			} else {
+				$('#logPage #loginLogPanel').remove();
+				$('#logPage #logTabs > .layui-tab-title > li').first().addClass('layui-this');
+				$('#logPage #operationLogPanel').addClass('layui-show');
+				loadOperationLogs();
+			}
+			form.render();
+			element.render('tab', 'logTab');
+		}).catch(function (err) {
+			if (err && err.code !== 401) {
+				popup.failure(err.msg || '页面初始化失败');
+			}
+		});
+	});
+</script>

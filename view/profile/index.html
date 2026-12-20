@@ -1,207 +1,210 @@
-<link rel="stylesheet" href="../../admin/css/other/profile.css" />
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
 
-<body>
-    <div class="pear-container">
-        <div class="layui-row layui-col-space10">
-            <div class="layui-col-md3">
-                <div class="layui-card">
-                    <div class="layui-card-body" style="padding: 25px;">
-                        <div class="text-center layui-text">
-                            <div class="user-info" id="userInfoHead">
-                                <img src="../../admin/images/avatar.jpg" id="userAvatar" width="115px" height="115px"
-                                    alt="">
-                            </div>
-                            <h2 class="user-name">就眠仪式</h2>
-                            <p class="user-home">China ， 中国</p>
-                        </div>
-                    </div>
-                    <div
-                        class="user-desc">
-                        <span>今日事 ，今日毕</span>
-                    </div>
-                </div>
-
-                <div class="layui-card">
-					<div class="layui-card-header">留言板</div>
-					<div class="layui-card-body">
-						<ul class="message-board">
-							<li>
-								<p>快乐的时候不敢尽兴，频繁警戒自己保持清醒。</p>
-								<span>4月30日 22:43</span>
-								<a href="javascript:;" data-id="1"
-									class="layui-btn layui-btn-primary layui-btn-xs message-board-reply">回复</a>
-							</li>
-							<li>
-								<p>夏天真的来了，尽管它还有些犹豫。</p>
-								<span>4月30日 22:43</span>
-								<a href="javascript:;" data-id="1"
-									class="layui-btn layui-btn-primary layui-btn-xs message-board-reply">回复</a>
-							</li>
-                            <li>
-								<p>要不要作为我的家人，搬来我家。</p>
-								<span>12月25日 19:92</span>
-								<a href="javascript:;" data-id="1"
-									class="layui-btn layui-btn-primary layui-btn-xs message-board-reply">回复</a>
-							</li>
-							<li>
-								<p>接近，是我对一切的态度，是我对一切态度的距离</p>
-								<span>6月11日 15:33</span>
-								<a href="javascript:;" data-id="1"
-									class="layui-btn layui-btn-primary layui-btn-xs message-board-reply">回复</a>
-							</li>
-							<li>
-								<p>没有锚的船当然也可以航行，只是紧张充满你的一生。</p>
-								<span>2月09日 13:40</span>
-								<a href="javascript:;" data-id="1"
-									class="layui-btn layui-btn-primary layui-btn-xs message-board-reply">回复</a>
-							</li>
-						</ul>
+<div id="profilePage" class="pear-container pear-system-page">
+	<div class="layui-row layui-col-space10">
+		<div class="layui-col-md4">
+			<div class="layui-card">
+				<div class="layui-card-header">个人信息</div>
+				<div class="layui-card-body" style="padding: 24px;">
+					<div style="text-align: center;">
+						<img id="profileAvatar" src="../../admin/images/avatar.jpg" alt="头像"
+							style="width: 100px; height: 100px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(128,128,128,.25);">
+						<h2 id="profileDisplayName" style="margin: 14px 0 4px; font-size: 18px;"></h2>
+						<p id="profileUsername" class="pear-desc" style="margin: 0;"></p>
+					</div>
+					<div style="margin-top: 20px; line-height: 28px; font-size: 13px;">
+						<div><span class="pear-desc">邮箱：</span><span id="profileEmailText">-</span></div>
+						<div><span class="pear-desc">角色：</span><span id="profileRolesText">-</span></div>
 					</div>
 				</div>
-            </div>
-            <div class="layui-col-md9">
-                <div class="layui-card">
-                    <div class="layui-card-header">
-                        我的文章
-                    </div>
-                    <div class="layui-card-body">
-                        <div class="layui-row layui-col-space10" style="margin: 15px;">
-                            <div class="layui-col-md1">
-                                <img src="../../admin/images/blog.jpg"
-                                    style="width: 100%;height: 100%;border-radius: 5px;" />
-                            </div>
-                            <div class="layui-col-md11" style="height: 80px;">
-                                <div class="blog-title">为什么程序员们愿意在GitHub上开源自己的成果给别人免费使用和学习？</div>
-                                <div class="blog-content">
-                                    “Git的精髓在于让所有人的贡献无缝合并。而GitHub的天才之处，在于理解了Git的精髓。”来一句我们程序员们接地气的话：分享是一种快乐~
-                                </div>
-                            </div>
-                        </div>
-                        <div class="layui-row layui-col-space10" style="margin: 15px;">
-                            <div class="layui-col-md1">
-                                <img src="../../admin/images/blog.jpg"
-                                    style="width: 100%;height: 100%;border-radius: 5px;" />
-                            </div>
-                            <div class="layui-col-md11" style="height: 80px;">
-                                <div class="blog-title">为什么程序员们愿意在GitHub上开源自己的成果给别人免费使用和学习？</div>
-                                <div class="blog-content">
-                                    “Git的精髓在于让所有人的贡献无缝合并。而GitHub的天才之处，在于理解了Git的精髓。”来一句我们程序员们接地气的话：分享是一种快乐~
-                                </div>
-                            </div>
-                        </div>
-                        <div class="layui-row layui-col-space10" style="margin: 15px;">
-                            <div class="layui-col-md1">
-                                <img src="../../admin/images/blog.jpg"
-                                    style="width: 100%;height: 100%;border-radius: 5px;" />
-                            </div>
-                            <div class="layui-col-md11" style="height: 80px;">
-                                <div class="blog-title">为什么程序员们愿意在GitHub上开源自己的成果给别人免费使用和学习？</div>
-                                <div class="blog-content">
-                                    “Git的精髓在于让所有人的贡献无缝合并。而GitHub的天才之处，在于理解了Git的精髓。”来一句我们程序员们接地气的话：分享是一种快乐~
-                                </div>
-                            </div>
-                        </div>
-                        <div class="layui-row layui-col-space10" style="margin: 15px;">
-                            <div class="layui-col-md1">
-                                <img src="../../admin/images/blog.jpg"
-                                    style="width: 100%;height: 100%;border-radius: 5px;" />
-                            </div>
-                            <div class="layui-col-md11" style="height: 80px;">
-                                <div class="blog-title">为什么程序员们愿意在GitHub上开源自己的成果给别人免费使用和学习？</div>
-                                <div class="blog-content">
-                                    “Git的精髓在于让所有人的贡献无缝合并。而GitHub的天才之处，在于理解了Git的精髓。”来一句我们程序员们接地气的话：分享是一种快乐~
-                                </div>
-                            </div>
-                        </div>
-                        <div class="layui-row layui-col-space10" style="margin: 15px;">
-                            <div class="layui-col-md1">
-                                <img src="../../admin/images/blog.jpg"
-                                    style="width: 100%;height: 100%;border-radius: 5px;" />
-                            </div>
-                            <div class="layui-col-md11" style="height: 80px;">
-                                <div class="blog-title">为什么程序员们愿意在GitHub上开源自己的成果给别人免费使用和学习？</div>
-                                <div class="blog-content">
-                                    “Git的精髓在于让所有人的贡献无缝合并。而GitHub的天才之处，在于理解了Git的精髓。”来一句我们程序员们接地气的话：分享是一种快乐~
-                                </div>
-                            </div>
-                        </div>
-                        <div class="layui-row layui-col-space10" style="margin: 15px;">
-                            <div class="layui-col-md1">
-                                <img src="../../admin/images/blog.jpg"
-                                    style="width: 100%;height: 100%;border-radius: 5px;" />
-                            </div>
-                            <div class="layui-col-md11" style="height: 80px;">
-                                <div class="blog-title">为什么程序员们愿意在GitHub上开源自己的成果给别人免费使用和学习？</div>
-                                <div class="blog-content">
-                                    “Git的精髓在于让所有人的贡献无缝合并。而GitHub的天才之处，在于理解了Git的精髓。”来一句我们程序员们接地气的话：分享是一种快乐~
-                                </div>
-                            </div>
-                        </div>
-                        <div class="layui-row layui-col-space10" style="margin: 15px;">
-                            <div class="layui-col-md1">
-                                <img src="../../admin/images/blog.jpg"
-                                    style="width: 100%;height: 100%;border-radius: 5px;" />
-                            </div>
-                            <div class="layui-col-md11" style="height: 80px;">
-                                <div class="blog-title">为什么程序员们愿意在GitHub上开源自己的成果给别人免费使用和学习？</div>
-                                <div class="blog-content">
-                                    “Git的精髓在于让所有人的贡献无缝合并。而GitHub的天才之处，在于理解了Git的精髓。”来一句我们程序员们接地气的话：分享是一种快乐~
-                                </div>
-                            </div>
-                        </div>
-                        <div class="layui-row layui-col-space10" style="margin: 15px;">
-                            <div class="layui-col-md1">
-                                <img src="../../admin/images/blog.jpg"
-                                    style="width: 100%;height: 100%;border-radius: 5px;" />
-                            </div>
-                            <div class="layui-col-md11" style="height: 80px;">
-                                <div class="blog-title">为什么程序员们愿意在GitHub上开源自己的成果给别人免费使用和学习？</div>
-                                <div class="blog-content">
-                                    “Git的精髓在于让所有人的贡献无缝合并。而GitHub的天才之处，在于理解了Git的精髓。”来一句我们程序员们接地气的话：分享是一种快乐~
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+			</div>
+		</div>
 
-    <script>
-        layui.use(['jquery', 'element', 'layer', 'tools'], function () {
-            var element = layui.element,
-                layer = layui.layer,
-                $ = layui.jquery,
-                tools = layui.tools;
+		<div class="layui-col-md8">
+			<div class="layui-card">
+				<div class="layui-card-header">基本资料</div>
+				<div class="layui-card-body">
+					<form class="layui-form" onsubmit="return false;">
+						<div class="layui-form-item">
+							<label class="layui-form-label">用户名</label>
+							<div class="layui-input-block">
+								<input type="text" id="profileFormUsername" class="layui-input" disabled>
+							</div>
+						</div>
+						<div class="layui-form-item">
+							<label class="layui-form-label">昵称</label>
+							<div class="layui-input-block">
+								<input type="text" id="profileNickname" class="layui-input" maxlength="64" placeholder="显示名称">
+							</div>
+						</div>
+						<div class="layui-form-item">
+							<label class="layui-form-label">邮箱</label>
+							<div class="layui-input-block">
+								<input type="text" id="profileEmail" class="layui-input" maxlength="128" placeholder="选填">
+							</div>
+						</div>
+						<div class="layui-form-item">
+							<label class="layui-form-label">头像地址</label>
+							<div class="layui-input-block">
+								<input type="text" id="profileAvatarInput" class="layui-input" maxlength="255" placeholder="选填，图片 URL">
+							</div>
+						</div>
+						<div class="layui-form-item">
+							<div class="layui-input-block">
+								<button type="button" class="layui-btn" id="profileSaveBtn" data-perm="profile:update">保存资料</button>
+							</div>
+						</div>
+					</form>
+				</div>
+			</div>
 
-            let MODULE_PATH = "operate/";
+			<div class="layui-card" style="margin-top: 10px;">
+				<div class="layui-card-header">修改密码</div>
+				<div class="layui-card-body">
+					<form class="layui-form" onsubmit="return false;">
+						<div class="layui-form-item">
+							<label class="layui-form-label">原密码</label>
+							<div class="layui-input-block">
+								<input type="password" id="profileOldPassword" class="layui-input" autocomplete="current-password" placeholder="请输入原密码">
+							</div>
+						</div>
+						<div class="layui-form-item">
+							<label class="layui-form-label">新密码</label>
+							<div class="layui-input-block">
+								<input type="password" id="profileNewPassword" class="layui-input" autocomplete="new-password" placeholder="6-256 位">
+							</div>
+						</div>
+						<div class="layui-form-item">
+							<label class="layui-form-label">确认新密码</label>
+							<div class="layui-input-block">
+								<input type="password" id="profileConfirmPassword" class="layui-input" autocomplete="new-password" placeholder="再次输入新密码">
+							</div>
+						</div>
+						<div class="pear-form-tip" style="margin-left: 110px;">修改成功后该账号的其他登录会话将失效，当前会话保持登录</div>
+						<div class="layui-form-item">
+							<div class="layui-input-block">
+								<button type="button" class="layui-btn" id="profilePasswordBtn" data-perm="profile:password">修改密码</button>
+							</div>
+						</div>
+					</form>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
 
-            var image = new Image();
-            image.src = "../../admin/images/avatar.jpg";
-            image.onload = function () {
-                $("#userAvatar").attr("src", tools.imageToBase64(image));
-            }
+<script>
+	layui.use(['jquery', 'form', 'util', 'auth', 'popup'], function () {
+		var $ = layui.jquery,
+			form = layui.form,
+			util = layui.util,
+			auth = layui.auth,
+			popup = layui.popup;
 
-            window.callback = function (data) {
-                layer.close(data.index);
-                $("#userAvatar").attr("src", data.newAvatar);
-            }
+		var $page = $('#profilePage');
 
-            $("#userAvatar").click(function () {
-                layer.open({
-                    type: 2,
-                    title: '更换图片',
-                    shade: 0.1,
-                    area: ["900px", "500px"],
-                    content: MODULE_PATH + 'profile.html',
-                    btn: ['确定', '取消'],
-                    yes: function (index, layero) {
-                        window['layui-layer-iframe' + index].submitForm();
-                    }
-                });
-            });
-        });
-    </script>
-</body>
+		// 根据权限控制按钮显隐
+		function applyPerm() {
+			$page.find('[data-perm]').each(function () {
+				if (!auth.hasPerm($(this).attr('data-perm'))) {
+					$(this).remove();
+				}
+			});
+		}
 
-</html>
+		function renderUser(user) {
+			user = user || {};
+			var displayName = user.nickname || user.username || '';
+			$page.find('#profileDisplayName').text(displayName);
+			$page.find('#profileUsername').text('@' + (user.username || ''));
+			$page.find('#profileEmailText').text(user.email || '未填写');
+			var roleNames = (user.roles || []).map(function (r) {
+				return r.name || r.code || '';
+			});
+			$page.find('#profileRolesText').text(roleNames.length ? roleNames.join('、') : '-');
+			$page.find('#profileFormUsername').val(user.username || '');
+			$page.find('#profileNickname').val(user.nickname || '');
+			$page.find('#profileEmail').val(user.email || '');
+			$page.find('#profileAvatarInput').val(user.avatar || '');
+			if (user.avatar) {
+				$page.find('#profileAvatar').attr('src', user.avatar);
+			}
+			// 同步顶部用户菜单展示名称
+			var $userMenu = $('.layui-nav-item.user');
+			if ($userMenu.length && displayName) {
+				$userMenu.children('a').attr('title', displayName);
+				var $name = $userMenu.find('.user-display-name a');
+				if ($name.length) {
+					$name.text(displayName);
+				}
+			}
+		}
+
+		function loadMe() {
+			return auth.me().then(function (res) {
+				renderUser(res && res.user);
+				applyPerm();
+				form.render();
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载个人信息失败');
+				}
+			});
+		}
+
+		// 保存基本资料
+		$page.on('click', '#profileSaveBtn', function () {
+			var payload = {
+				nickname: $.trim($page.find('#profileNickname').val()),
+				email: $.trim($page.find('#profileEmail').val()),
+				avatar: $.trim($page.find('#profileAvatarInput').val())
+			};
+			if (!payload.nickname) {
+				popup.warning('请输入昵称');
+				return;
+			}
+			auth.post('/me/update', payload).then(function () {
+				popup.success('资料已保存');
+				loadMe();
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '保存失败');
+				}
+			});
+		});
+
+		// 修改密码
+		$page.on('click', '#profilePasswordBtn', function () {
+			var oldPassword = $page.find('#profileOldPassword').val();
+			var newPassword = $page.find('#profileNewPassword').val();
+			var confirmPassword = $page.find('#profileConfirmPassword').val();
+			if (!oldPassword) {
+				popup.warning('请输入原密码');
+				return;
+			}
+			if (!newPassword || newPassword.length < 6) {
+				popup.warning('新密码长度至少 6 位');
+				return;
+			}
+			if (newPassword !== confirmPassword) {
+				popup.warning('两次输入的新密码不一致');
+				return;
+			}
+			auth.post('/me/password', {
+				oldPassword: oldPassword,
+				newPassword: newPassword
+			}).then(function () {
+				$page.find('#profileOldPassword').val('');
+				$page.find('#profileNewPassword').val('');
+				$page.find('#profileConfirmPassword').val('');
+				popup.success('密码已修改');
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '修改失败');
+				}
+			});
+		});
+
+		loadMe();
+	});
+</script>

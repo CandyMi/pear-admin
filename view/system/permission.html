@@ -1,0 +1,336 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="permissionPage" class="pear-container pear-system-page">
+	<div class="layui-card pear-table-card">
+		<div class="layui-card-body">
+			<table class="layui-hide" id="permissionTable" lay-filter="permissionTable"></table>
+		</div>
+	</div>
+</div>
+
+<script type="text/html" id="permissionToolbar">
+	<div class="layui-btn-container">
+		{{# if (layui.auth.hasPerm('system:permission:create')) { }}
+		<button class="layui-btn layui-btn-sm" lay-event="create">新增权限</button>
+		{{# } }}
+		<button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">刷新</button>
+	</div>
+</script>
+
+<script type="text/html" id="permissionBar">
+	<div class="layui-clear-space">
+		{{# if (d.code === 'menu:home') { }}
+		<span class="pear-desc">内置权限</span>
+		{{# } }}
+		{{# if (d.code !== 'menu:home') { }}
+		{{# if (layui.auth.hasPerm('system:permission:update')) { }}
+		<a class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
+		{{# } }}
+		{{# if (layui.auth.hasPerm('system:permission:delete')) { }}
+		<a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="delete">删除</a>
+		{{# } }}
+		{{# } }}
+	</div>
+</script>
+
+<script>
+	layui.use(['jquery', 'table', 'form', 'layer', 'util', 'auth', 'popup'], function () {
+		var $ = layui.jquery,
+			table = layui.table,
+			form = layui.form,
+			layer = layui.layer,
+			util = layui.util,
+			auth = layui.auth,
+			popup = layui.popup;
+
+		var state = {
+			tree: [],
+			flat: [],       // 带 depth 的树序平铺列表 (展示用)
+			rawList: []     // 后端平铺全部权限 (父级下拉/查找用)
+		};
+
+		var TYPE_LABELS = { 1: '目录', 2: '菜单', 3: '按钮' };
+
+		function flattenTree(nodes, depth, out) {
+			(nodes || []).forEach(function (node) {
+				out.push({
+					id: node.id,
+					parent_id: node.parent_id,
+					code: node.code,
+					name: node.name,
+					perm_type: node.perm_type,
+					icon: node.icon,
+					href: node.href,
+					open_type: node.open_type,
+					http_method: node.http_method,
+					api_path: node.api_path,
+					sort: node.sort,
+					visible: node.visible,
+					status: node.status,
+					depth: depth
+				});
+				if (node.children && node.children.length) {
+					flattenTree(node.children, depth + 1, out);
+				}
+			});
+			return out;
+		}
+
+		function renderTable() {
+			table.render({
+				elem: '#permissionTable',
+				id: 'permissionTable',
+				data: state.flat,
+				page: false,
+				toolbar: '#permissionToolbar',
+				defaultToolbar: ['filter', 'exports', 'print'],
+				cellMinWidth: 80,
+				cols: [[
+					{
+						field: 'name', title: '名称', minWidth: 220, align: 'center', templet: function (d) {
+							var pad = (d.depth || 0) * 22;
+							var icon = d.icon ? '<i class="' + util.escape(d.icon) + '" style="margin-right: 6px;"></i>' : '';
+							return '<span style="padding-left: ' + pad + 'px;">' + icon + util.escape(d.name || '') + '</span>';
+						}
+					},
+					{ field: 'code', title: '权限编码', minWidth: 190, align: 'center' },
+					{
+						field: 'perm_type', title: '类型', width: 80, align: 'center', templet: function (d) {
+							return TYPE_LABELS[d.perm_type] || '-';
+						}
+					},
+					{
+						field: 'api_path', title: '接口 / 视图', minWidth: 240, align: 'center', templet: function (d) {
+							if (d.perm_type == 3) {
+								return util.escape((d.http_method ? d.http_method + ' ' : '') + (d.api_path || '-'));
+							}
+							if (d.perm_type == 2) {
+								return util.escape(d.href || '-');
+							}
+							return '<span class="pear-desc">-</span>';
+						}
+					},
+					{ field: 'sort', title: '排序', width: 80, sort: true, align: 'center' },
+					{
+						field: 'visible', title: '可见', width: 80, align: 'center', templet: function (d) {
+							return d.visible == 1 ? '<span class="pear-tag pear-tag-ok">是</span>' : '<span class="pear-tag pear-tag-off">否</span>';
+						}
+					},
+					{
+						field: 'status', title: '状态', width: 80, align: 'center', templet: function (d) {
+							return d.status == 1 ? '<span class="pear-tag pear-tag-ok">启用</span>' : '<span class="pear-tag pear-tag-off">禁用</span>';
+						}
+					},
+					{ fixed: 'right', title: '操作', width: 140, toolbar: '#permissionBar', align: 'center' }
+				]]
+			});
+		}
+
+		function loadPermissions() {
+			auth.get('/permissions').then(function (data) {
+				data = data || {};
+				state.tree = data.tree || [];
+				state.rawList = data.list || [];
+				state.flat = flattenTree(state.tree, 0, []);
+				renderTable();
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载权限列表失败');
+				}
+			});
+		}
+
+		// 生成父级下拉 (按树层级缩进, 排除自身及其后代)
+		function buildParentOptions(editingId) {
+			var exclude = {};
+			if (editingId) {
+				exclude[editingId] = true;
+				(function mark(nodes) {
+					var collect = function (list) {
+						(list || []).forEach(function (n) {
+							exclude[n.id] = true;
+							collect(n.children);
+						});
+					};
+					// 找到自身节点后标记其全部后代
+					(function find(list) {
+						(list || []).forEach(function (n) {
+							if (n.id == editingId) {
+								collect(n.children);
+							} else {
+								find(n.children);
+							}
+						});
+					})(nodes);
+				})(state.tree);
+			}
+			var options = '<option value="0">顶级</option>';
+			state.flat.forEach(function (p) {
+				if (exclude[p.id]) {
+					return;
+				}
+				if (p.perm_type == 3) {
+					return; // 按钮/接口不能作为父级
+				}
+				var prefix = '';
+				for (var i = 0; i < (p.depth || 0); i++) {
+					prefix += '　';
+				}
+				options += '<option value="' + p.id + '">' + util.escape(prefix + p.name + ' (' + p.code + ')') + '</option>';
+			});
+			return options;
+		}
+
+		function openPermissionForm(row) {
+			var isEdit = !!row;
+			var current = row || {
+				parent_id: 0, code: '', name: '', perm_type: 2, icon: '', href: '',
+				open_type: '_component', http_method: '', api_path: '', sort: 0,
+				visible: 1, status: 1
+			};
+			function sel(value, target) {
+				return String(value) === String(target) ? ' selected' : '';
+			}
+			var openTypes = [
+				['_component', '组件片段 (_component)'],
+				['_iframe', '内嵌网页 (_iframe)'],
+				['_layer', '弹层 (_layer)'],
+				['_blank', '新窗口 (_blank)']
+			];
+			var openOptions = '';
+			openTypes.forEach(function (item) {
+				openOptions += '<option value="' + item[0] + '"' + sel(current.open_type, item[0]) + '>' + item[1] + '</option>';
+			});
+
+			var html = '<div class="pear-form-box"><form class="layui-form" onsubmit="return false;">';
+			html += '<div class="layui-form-item"><label class="layui-form-label">父级</label><div class="layui-input-block">' +
+				'<select name="parent_id">' + buildParentOptions(isEdit ? row.id : null) + '</select></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">类型</label><div class="layui-input-block">' +
+				'<select name="perm_type">' +
+				'<option value="1"' + sel(current.perm_type, 1) + '>目录</option>' +
+				'<option value="2"' + sel(current.perm_type, 2) + '>菜单页面</option>' +
+				'<option value="3"' + sel(current.perm_type, 3) + '>按钮/接口</option>' +
+				'</select></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">名称</label><div class="layui-input-block">' +
+				'<input type="text" name="name" class="layui-input" maxlength="64" value="' + util.escape(current.name || '') + '" placeholder="显示名称"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">权限编码</label><div class="layui-input-block">' +
+				'<input type="text" name="code" class="layui-input" maxlength="128" value="' + util.escape(current.code || '') + '" placeholder="如 system:user:list"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">图标 class</label><div class="layui-input-block">' +
+				'<input type="text" name="icon" class="layui-input" maxlength="64" value="' + util.escape(current.icon || '') + '" placeholder="如 layui-icon layui-icon-username"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">视图路径</label><div class="layui-input-block">' +
+				'<input type="text" name="href" class="layui-input" maxlength="255" value="' + util.escape(current.href || '') + '" placeholder="菜单页面用，如 view/system/user.html"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">打开方式</label><div class="layui-input-block">' +
+				'<select name="open_type">' + openOptions + '</select></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">HTTP 方法</label><div class="layui-input-block">' +
+				'<select name="http_method">' +
+				'<option value=""' + sel(current.http_method, '') + '>无（页面/目录权限）</option>' +
+				'<option value="GET"' + sel(current.http_method, 'GET') + '>GET</option>' +
+				'<option value="POST"' + sel(current.http_method, 'POST') + '>POST</option>' +
+				'</select></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">接口路径</label><div class="layui-input-block">' +
+				'<input type="text" name="api_path" class="layui-input" maxlength="255" value="' + util.escape(current.api_path || '') + '" placeholder="按钮/接口用，如 /api/admin/users"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">排序</label><div class="layui-input-block">' +
+				'<input type="number" name="sort" class="layui-input" value="' + (current.sort || 0) + '"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">可见</label><div class="layui-input-block">' +
+				'<input type="checkbox" name="visible" lay-skin="switch" lay-text="是|否"' + (current.visible == 1 ? ' checked' : '') + '></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">状态</label><div class="layui-input-block">' +
+				'<input type="checkbox" name="status" lay-skin="switch" lay-text="启用|禁用"' + (current.status == 1 ? ' checked' : '') + '></div></div>';
+			html += '</form></div>';
+
+			layer.open({
+				type: 1,
+				title: isEdit ? '编辑权限' : '新增权限',
+				area: ['620px', 'auto'],
+				maxHeight: $(window).height() - 40,
+				content: html,
+				btn: ['保存', '取消'],
+				success: function () {
+					form.render();
+				},
+				yes: function (index, layero) {
+					var $layero = $(layero);
+					var payload = {
+						parent_id: parseInt($layero.find('[name="parent_id"]').val(), 10) || 0,
+						perm_type: parseInt($layero.find('[name="perm_type"]').val(), 10),
+						name: $.trim($layero.find('[name="name"]').val()),
+						code: $.trim($layero.find('[name="code"]').val()),
+						icon: $.trim($layero.find('[name="icon"]').val()),
+						href: $.trim($layero.find('[name="href"]').val()),
+						open_type: $layero.find('[name="open_type"]').val(),
+						http_method: $layero.find('[name="http_method"]').val(),
+						api_path: $.trim($layero.find('[name="api_path"]').val()),
+						sort: parseInt($layero.find('[name="sort"]').val(), 10) || 0,
+						visible: $layero.find('[name="visible"]').is(':checked') ? 1 : 0,
+						status: $layero.find('[name="status"]').is(':checked') ? 1 : 0
+					};
+					if (!payload.name) {
+						popup.warning('请输入名称');
+						return;
+					}
+					if (!payload.code) {
+						popup.warning('请输入权限编码');
+						return;
+					}
+					var url;
+					if (isEdit) {
+						payload.id = row.id;
+						url = '/permissions/update';
+					} else {
+						url = '/permissions/create';
+					}
+					auth.post(url, payload).then(function () {
+						layer.close(index);
+						popup.success(isEdit ? '保存成功' : '新增成功');
+						loadPermissions();
+					}).catch(function (err) {
+						if (err && err.code !== 401) {
+							popup.failure(err.msg || '保存失败');
+						}
+					});
+				}
+			});
+		}
+
+		function confirmDelete(row) {
+			layer.confirm('确定删除权限「' + util.escape(row.name || row.code) + '」吗？存在子权限时无法删除，关联的角色权限将同步移除。', {
+				icon: 3,
+				title: '删除确认'
+			}, function (index) {
+				auth.post('/permissions/delete', { id: row.id }).then(function () {
+					layer.close(index);
+					popup.success('删除成功');
+					loadPermissions();
+				}).catch(function (err) {
+					if (err && err.code !== 401) {
+						popup.failure(err.msg || '删除失败');
+					}
+				});
+			});
+		}
+
+		table.on('toolbar(permissionTable)', function (obj) {
+			if (obj.event === 'create') {
+				openPermissionForm(null);
+			} else if (obj.event === 'refresh') {
+				loadPermissions();
+			}
+		});
+
+		table.on('tool(permissionTable)', function (obj) {
+			var row = obj.data;
+			if (obj.event === 'edit') {
+				openPermissionForm(row);
+			} else if (obj.event === 'delete') {
+				confirmDelete(row);
+			}
+		});
+
+		auth.me().then(function () {
+			loadPermissions();
+		}).catch(function (err) {
+			if (err && err.code !== 401) {
+				popup.failure(err.msg || '页面初始化失败');
+			}
+		});
+	});
+</script>

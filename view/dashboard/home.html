@@ -1,0 +1,88 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="homePage" class="pear-container pear-system-page">
+	<div class="layui-card">
+		<div class="layui-card-body" style="padding: 28px 24px;">
+			<div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+				<img id="homeAvatar" src="../../admin/images/avatar.jpg" alt="头像"
+					style="width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(128,128,128,.25);">
+				<div style="min-width: 0;">
+					<div style="font-size: 18px; font-weight: 600;">
+						<span id="homeDisplayName">-</span>，欢迎回来
+					</div>
+					<div class="pear-desc" style="margin-top: 6px;">
+						<span id="homeUsername">-</span>
+						<span id="homeRoles" style="margin-left: 12px;"></span>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="layui-card" style="margin-top: 10px;">
+		<div class="layui-card-header">个人中心</div>
+		<div class="layui-card-body">
+			<div class="layui-row layui-col-space10">
+				<div class="layui-col-md6">
+					<div class="layui-card">
+						<div class="layui-card-body" style="padding: 18px 20px;">
+							<div style="font-size: 14px; font-weight: 600; margin-bottom: 6px;">个人资料与密码</div>
+							<div class="pear-desc" style="margin-bottom: 14px;">查看并维护账号昵称、邮箱、头像与登录密码</div>
+							<button type="button" class="layui-btn layui-btn-sm" id="homeProfileBtn">进入个人资料</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<script>
+	layui.use(['jquery', 'auth', 'admin', 'popup'], function () {
+		var $ = layui.jquery,
+			auth = layui.auth,
+			admin = layui.admin,
+			popup = layui.popup;
+
+		var $page = $('#homePage');
+
+		function renderUser(user) {
+			user = user || {};
+			$page.find('#homeDisplayName').text(user.nickname || user.username || '用户');
+			$page.find('#homeUsername').text(user.username ? '@' + user.username : '');
+			var roleNames = (user.roles || []).map(function (r) {
+				return r.name || r.code || '';
+			});
+			$page.find('#homeRoles').text(roleNames.length ? '角色：' + roleNames.join('、') : '');
+			if (user.avatar) {
+				$page.find('#homeAvatar').attr('src', user.avatar);
+			}
+		}
+
+		function loadUser() {
+			var cached = auth.currentUser();
+			if (cached) {
+				renderUser(cached);
+				return;
+			}
+			auth.me().then(function (data) {
+				renderUser(data && data.user);
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载个人信息失败');
+				}
+			});
+		}
+
+		$page.on('click', '#homeProfileBtn', function () {
+			admin.changePage({
+				id: '5555',
+				title: '基本资料',
+				url: 'view/profile/index.html',
+				type: '_component'
+			});
+		});
+
+		loadUser();
+	});
+</script>

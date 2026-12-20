@@ -1,0 +1,179 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="dashboardPage" class="pear-container pear-system-page">
+	<div class="layui-card pear-notice-card" id="dashboardNotice" style="display: none; margin-bottom: 10px;">
+		<div class="layui-card-header">公告</div>
+		<div class="layui-card-body" id="dashboardNoticeText"></div>
+	</div>
+
+	<div class="layui-row layui-col-space10">
+		<div class="layui-col-xs6 layui-col-md3">
+			<div class="layui-card pear-stat-card">
+				<div class="layui-card-body">
+					<div class="pear-stat-label">用户总数</div>
+					<div class="pear-stat-value" id="statUserTotal">-</div>
+					<div class="pear-stat-extra" id="statUserExtra"></div>
+				</div>
+			</div>
+		</div>
+		<div class="layui-col-xs6 layui-col-md3">
+			<div class="layui-card pear-stat-card">
+				<div class="layui-card-body">
+					<div class="pear-stat-label">角色总数</div>
+					<div class="pear-stat-value" id="statRoleTotal">-</div>
+					<div class="pear-stat-extra">RBAC 角色</div>
+				</div>
+			</div>
+		</div>
+		<div class="layui-col-xs6 layui-col-md3">
+			<div class="layui-card pear-stat-card">
+				<div class="layui-card-body">
+					<div class="pear-stat-label">今日登录成功</div>
+					<div class="pear-stat-value" id="statTodayOk">-</div>
+					<div class="pear-stat-extra">UTC 自然日统计</div>
+				</div>
+			</div>
+		</div>
+		<div class="layui-col-xs6 layui-col-md3">
+			<div class="layui-card pear-stat-card">
+				<div class="layui-card-body">
+					<div class="pear-stat-label">今日登录失败</div>
+					<div class="pear-stat-value" id="statTodayFail">-</div>
+					<div class="pear-stat-extra">含账号或密码错误等</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="layui-card" style="margin-top: 10px;">
+		<div class="layui-card-header">近 7 日登录趋势</div>
+		<div class="layui-card-body">
+			<div id="loginTrend" style="width: 100%; height: 300px;"></div>
+		</div>
+	</div>
+
+	<div class="layui-card pear-table-card" style="margin-top: 10px;">
+		<div class="layui-card-header">最近登录记录</div>
+		<div class="layui-card-body">
+			<table class="layui-hide" id="dashboardLoginTable" lay-filter="dashboardLoginTable"></table>
+		</div>
+	</div>
+</div>
+
+<script>
+	layui.use(['jquery', 'table', 'echarts', 'util', 'tools', 'auth', 'popup'], function () {
+		var $ = layui.jquery,
+			table = layui.table,
+			echarts = layui.echarts,
+			util = layui.util,
+			tools = layui.tools,
+			auth = layui.auth,
+			popup = layui.popup;
+
+		var chart = null;
+
+		function renderRecent(list) {
+			table.render({
+				elem: '#dashboardLoginTable',
+				id: 'dashboardLoginTable',
+				data: list || [],
+				page: false,
+				cellMinWidth: 80,
+				cols: [[
+					{ field: 'id', title: 'ID', width: 80, align: 'center' },
+					{ field: 'username', title: '用户名', minWidth: 120, align: 'center', templet: function (d) {
+						return util.escape(d.username || '-');
+					} },
+					{ field: 'ip', title: 'IP', width: 140, align: 'center', templet: function (d) {
+						return util.escape(d.ip || '-');
+					} },
+					{ field: 'result', title: '结果', width: 90, align: 'center', templet: function (d) {
+						return d.result == 1
+							? '<span class="pear-tag pear-tag-ok">成功</span>'
+							: '<span class="pear-tag pear-tag-fail">失败</span>';
+					} },
+					{ field: 'reason', title: '原因码', width: 150, align: 'center', templet: function (d) {
+						return util.escape(d.reason || '-');
+					} },
+					{ field: 'created_at', title: '时间', width: 180, align: 'center', templet: function (d) {
+						return tools.formatDateTime(d.created_at);
+					} }
+				]]
+			});
+		}
+
+		function renderTrend(daily) {
+			var el = document.getElementById('loginTrend');
+			if (!el) return;
+			if (chart) {
+				chart.dispose();
+				chart = null;
+			}
+			chart = echarts.init(el, 'walden');
+			var days = [];
+			var okCounts = [];
+			var failCounts = [];
+			(daily || []).forEach(function (item) {
+				days.push(String(item.day || '').slice(5));
+				okCounts.push(Number(item.ok_count) || 0);
+				failCounts.push(Number(item.fail_count) || 0);
+			});
+			var isDark = $('.pear-admin').hasClass('pear-admin-dark');
+			var textColor = isDark ? 'rgba(255,255,255,0.75)' : '#555';
+			var lineColor = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.08)';
+			chart.setOption({
+				backgroundColor: 'transparent',
+				tooltip: { trigger: 'axis' },
+				legend: { data: ['成功', '失败'], textStyle: { color: textColor } },
+				grid: { left: 40, right: 20, top: 40, bottom: 30 },
+				xAxis: {
+					type: 'category',
+					boundaryGap: false,
+					data: days,
+					axisLabel: { color: textColor },
+					axisLine: { lineStyle: { color: lineColor } }
+				},
+				yAxis: {
+					type: 'value',
+					minInterval: 1,
+					axisLabel: { color: textColor },
+					splitLine: { lineStyle: { color: lineColor } }
+				},
+				series: [
+					{ name: '成功', type: 'line', smooth: true, data: okCounts },
+					{ name: '失败', type: 'line', smooth: true, data: failCounts }
+				]
+			});
+			$(window).off('resize.dashboard').on('resize.dashboard', function () {
+				if (chart) {
+					chart.resize();
+				}
+			});
+		}
+
+		function loadStats() {
+			auth.get('/dashboard/stats').then(function (data) {
+				data = data || {};
+				$('#dashboardPage #statUserTotal').text(data.user_total || 0);
+				$('#dashboardPage #statUserExtra').text('启用 ' + (data.user_enabled || 0) + ' 个');
+				$('#dashboardPage #statRoleTotal').text(data.role_total || 0);
+				$('#dashboardPage #statTodayOk').text(data.today_ok || 0);
+				$('#dashboardPage #statTodayFail').text(data.today_fail || 0);
+				if (data.announcement) {
+					$('#dashboardPage #dashboardNoticeText').text(data.announcement);
+					$('#dashboardPage #dashboardNotice').show();
+				} else {
+					$('#dashboardPage #dashboardNotice').hide();
+				}
+				renderTrend(data.daily || []);
+				renderRecent(data.recent || []);
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载仪表盘数据失败');
+				}
+			});
+		}
+
+		loadStats();
+	});
+</script>

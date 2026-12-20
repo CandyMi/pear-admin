@@ -1,0 +1,246 @@
+/* 系统管理页面公共样式 (用户/角色/权限/日志/设置/仪表盘) */
+
+.pear-system-page {
+	padding: 16px;
+}
+
+.pear-search-card .layui-card-body {
+	padding: 16px 16px 0;
+}
+
+.pear-search-form .layui-form-item {
+	margin-bottom: 16px;
+}
+
+.pear-search-form .layui-inline {
+	margin-bottom: 16px;
+}
+
+.pear-table-card .layui-card-body {
+	padding: 16px;
+}
+
+.pear-table-toolbar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 12px 0 0;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.pear-pager {
+	display: flex;
+	justify-content: flex-end;
+	padding: 12px 0 0;
+}
+
+.pear-form-box {
+	padding: 20px 24px 0 0;
+}
+
+.pear-form-tip {
+	color: #999;
+	font-size: 12px;
+	line-height: 20px;
+	margin: -8px 0 12px 110px;
+}
+
+.pear-desc {
+	color: #999;
+	font-size: 12px;
+}
+
+.pear-danger-card {
+	border: 1px solid rgba(217, 59, 59, .35);
+}
+
+.pear-danger-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: #d93b3b;
+	font-weight: 600;
+}
+
+.pear-danger-header .layui-icon {
+	font-size: 16px;
+}
+
+.pear-danger-tip {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 2px 0 6px;
+	padding: 10px 12px;
+	border-radius: 4px;
+	background-color: rgba(217, 59, 59, .06);
+	color: #8a4a4a;
+	font-size: 12px;
+	line-height: 20px;
+}
+
+.pear-danger-tip .layui-icon {
+	flex: none;
+	margin-top: 3px;
+	color: #d93b3b;
+	font-size: 14px;
+}
+
+.pear-danger-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 24px;
+	padding: 18px 0;
+	border-bottom: 1px dashed rgba(128, 128, 128, .25);
+}
+
+.pear-danger-item:last-child {
+	border-bottom: none;
+	padding-bottom: 4px;
+}
+
+.pear-danger-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.pear-danger-item-title {
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 22px;
+	margin-bottom: 6px;
+}
+
+.pear-danger-hint {
+	color: #8c8c8c;
+	font-size: 12px;
+	line-height: 20px;
+}
+
+.pear-danger-item > .layui-btn {
+	flex: none;
+	min-width: 76px;
+}
+
+/* 危险操作确认弹层 */
+.pear-danger-dialog {
+	padding: 20px 24px 4px;
+}
+
+.pear-danger-dialog-desc {
+	font-size: 13px;
+	line-height: 22px;
+}
+
+.pear-danger-option {
+	margin-top: 16px;
+}
+
+.pear-danger-option-label {
+	font-size: 13px;
+	margin-bottom: 8px;
+}
+
+.pear-danger-option .layui-input {
+	max-width: 180px;
+}
+
+.pear-danger-confirm {
+	padding: 20px 24px 8px;
+	font-size: 13px;
+	line-height: 22px;
+}
+
+.pear-perm-tree-box {
+	padding: 12px 16px;
+	max-height: 420px;
+	overflow: auto;
+}
+
+.pear-tag {
+	display: inline-block;
+	padding: 1px 8px;
+	border-radius: 3px;
+	font-size: 12px;
+	line-height: 20px;
+}
+
+.pear-tag-ok {
+	color: #0f8a5f;
+	border: 1px solid rgba(15, 138, 95, .35);
+	background: rgba(15, 138, 95, .08);
+}
+
+.pear-tag-off {
+	color: #666666;
+	border: 1px solid rgba(102, 102, 102, .35);
+	background: rgba(102, 102, 102, .06);
+}
+
+.pear-tag-fail {
+	color: #d93b3b;
+	border: 1px solid rgba(217, 59, 59, .35);
+	background: rgba(217, 59, 59, .08);
+}
+
+.pear-stat-card .layui-card-body {
+	padding: 18px 20px;
+}
+
+.pear-stat-label {
+	color: #999;
+	font-size: 13px;
+	margin-bottom: 8px;
+}
+
+.pear-stat-value {
+	font-size: 26px;
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.pear-stat-extra {
+	margin-top: 8px;
+	font-size: 12px;
+	color: #999;
+}
+
+.pear-notice-card .layui-card-body {
+	line-height: 22px;
+	white-space: pre-wrap;
+}
+
+.pear-indent-1 {
+	padding-left: 22px;
+}
+
+.pear-indent-2 {
+	padding-left: 44px;
+}
+
+.pear-indent-3 {
+	padding-left: 66px;
+}
+
+@media (max-width: 768px) {
+	.pear-system-page {
+		padding: 10px;
+	}
+
+	.pear-danger-item {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.pear-table-toolbar {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.pear-pager {
+		justify-content: flex-start;
+		overflow-x: auto;
+	}
+}

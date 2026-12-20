@@ -1,0 +1,337 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="rolePage" class="pear-container pear-system-page">
+	<div class="layui-card pear-table-card">
+		<div class="layui-card-body">
+			<table class="layui-hide" id="roleTable" lay-filter="roleTable"></table>
+		</div>
+	</div>
+</div>
+
+<script type="text/html" id="roleToolbar">
+	<div class="layui-btn-container">
+		{{# if (layui.auth.hasPerm('system:role:create')) { }}
+		<button class="layui-btn layui-btn-sm" lay-event="create">新增角色</button>
+		{{# } }}
+		<button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">刷新</button>
+	</div>
+</script>
+
+<script type="text/html" id="roleBar">
+	<div class="layui-clear-space">
+		{{# if (layui.auth.hasPerm('system:role:update')) { }}
+		<a class="layui-btn layui-btn-xs" lay-event="edit">编辑</a>
+		{{# } }}
+		{{# if (layui.auth.hasPerm('system:role:permissions') && !d.is_super) { }}
+		<a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="permissions">分配权限</a>
+		{{# } }}
+		{{# if (layui.auth.hasPerm('system:role:delete') && !d.is_super) { }}
+		<a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="delete">删除</a>
+		{{# } }}
+	</div>
+</script>
+
+<script>
+	layui.use(['jquery', 'table', 'form', 'layer', 'util', 'auth', 'popup'], function () {
+		var $ = layui.jquery,
+			table = layui.table,
+			form = layui.form,
+			layer = layui.layer,
+			util = layui.util,
+			auth = layui.auth,
+			popup = layui.popup;
+
+		var state = {
+			list: [],
+			permissionTree: [],
+			permissionList: []
+		};
+
+		function isSuperAdmin() {
+			var user = auth.currentUser();
+			return !!(user && user.is_super === true);
+		}
+
+		function renderTable() {
+			table.render({
+				elem: '#roleTable',
+				id: 'roleTable',
+				data: state.list,
+				page: false,
+				toolbar: '#roleToolbar',
+				defaultToolbar: ['filter', 'exports', 'print'],
+				cellMinWidth: 80,
+				cols: [[
+					{ field: 'id', title: 'ID', width: 70, sort: true, align: 'center' },
+					{ field: 'code', title: '角色编码', minWidth: 140, align: 'center' },
+					{ field: 'name', title: '角色名称', minWidth: 140, align: 'center' },
+					{
+						field: 'is_super', title: '超管', width: 80, align: 'center', templet: function (d) {
+							return d.is_super ? '<span class="pear-tag pear-tag-ok">是</span>' : '<span class="pear-desc">否</span>';
+						}
+					},
+					{
+						field: 'status', title: '状态', width: 90, align: 'center', templet: function (d) {
+							return d.status == 1 ? '<span class="pear-tag pear-tag-ok">启用</span>' : '<span class="pear-tag pear-tag-off">禁用</span>';
+						}
+					},
+					{ field: 'sort', title: '排序', width: 80, sort: true, align: 'center' },
+					{ field: 'remark', title: '备注', minWidth: 160, align: 'center', templet: function (d) {
+						return util.escape(d.remark || '-');
+					} },
+					{ fixed: 'right', title: '操作', width: 220, toolbar: '#roleBar', align: 'center' }
+				]]
+			});
+		}
+
+		function loadRoles() {
+			auth.get('/roles').then(function (data) {
+				state.list = (data && data.list) || [];
+				renderTable();
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载角色列表失败');
+				}
+			});
+		}
+
+		function loadPermissions() {
+			return auth.get('/permissions').then(function (data) {
+				state.permissionTree = (data && data.tree) || [];
+				state.permissionList = (data && data.list) || [];
+			}).catch(function (err) {
+				if (err && err.code !== 401) {
+					popup.failure(err.msg || '加载权限列表失败');
+				}
+			});
+		}
+
+		function openRoleForm(row) {
+			var isEdit = !!row;
+			var html = '<div class="pear-form-box"><form class="layui-form" onsubmit="return false;">';
+			html += '<div class="layui-form-item"><label class="layui-form-label">角色编码</label><div class="layui-input-block">' +
+				'<input type="text" name="code" class="layui-input" value="' + (isEdit ? util.escape(row.code) : '') + '"' +
+				(isEdit ? ' disabled' : ' placeholder="如 operator，字母开头，创建后不可修改"') + '></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">角色名称</label><div class="layui-input-block">' +
+				'<input type="text" name="name" class="layui-input" maxlength="64" value="' + (isEdit ? util.escape(row.name || '') : '') + '" placeholder="显示名称"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">状态</label><div class="layui-input-block"><select name="status">' +
+				'<option value="1"' + (!isEdit || row.status == 1 ? ' selected' : '') + '>启用</option>' +
+				'<option value="0"' + (isEdit && row.status == 0 ? ' selected' : '') + '>禁用</option></select></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">排序</label><div class="layui-input-block">' +
+				'<input type="number" name="sort" class="layui-input" value="' + (isEdit ? (row.sort || 0) : 0) + '"></div></div>';
+			html += '<div class="layui-form-item"><label class="layui-form-label">备注</label><div class="layui-input-block">' +
+				'<input type="text" name="remark" class="layui-input" maxlength="255" value="' + (isEdit ? util.escape(row.remark || '') : '') + '"></div></div>';
+			if (isSuperAdmin() && (!isEdit || !row.is_super)) {
+				var superChecked = isEdit && row.is_super ? ' checked' : '';
+				html += '<div class="layui-form-item"><label class="layui-form-label">超级管理员</label><div class="layui-input-block">' +
+					'<input type="checkbox" name="is_super" lay-skin="switch" lay-text="是|否"' + superChecked + '></div></div>';
+				html += '<div class="pear-form-tip" style="margin-left: 110px;">超级管理员角色拥有全部权限，不受权限码限制</div>';
+			}
+			html += '</form></div>';
+
+			layer.open({
+				type: 1,
+				title: isEdit ? '编辑角色' : '新增角色',
+				area: ['560px', 'auto'],
+				maxHeight: $(window).height() - 60,
+				content: html,
+				btn: ['保存', '取消'],
+				success: function () {
+					form.render();
+				},
+				yes: function (index, layero) {
+					var $layero = $(layero);
+					var payload = {
+						name: $.trim($layero.find('[name="name"]').val()),
+						status: parseInt($layero.find('[name="status"]').val(), 10),
+						sort: parseInt($layero.find('[name="sort"]').val(), 10) || 0,
+						remark: $.trim($layero.find('[name="remark"]').val()),
+						is_super: $layero.find('[name="is_super"]').is(':checked') ? 1 : 0
+					};
+					if (!isEdit) {
+						payload.code = $.trim($layero.find('[name="code"]').val());
+						if (!payload.code) {
+							popup.warning('请输入角色编码');
+							return;
+						}
+					}
+					if (!payload.name) {
+						popup.warning('请输入角色名称');
+						return;
+					}
+					var url;
+					if (isEdit) {
+						payload.id = row.id;
+						// 非超管角色保持原超管标记 (非超管操作者编辑时不提交变化)
+						if (!isSuperAdmin()) {
+							payload.is_super = row.is_super ? 1 : 0;
+						}
+						url = '/roles/update';
+					} else {
+						url = '/roles/create';
+					}
+					auth.post(url, payload).then(function () {
+						layer.close(index);
+						popup.success(isEdit ? '保存成功' : '新增成功');
+						loadRoles();
+					}).catch(function (err) {
+						if (err && err.code !== 401) {
+							popup.failure(err.msg || '保存失败');
+						}
+					});
+				}
+			});
+		}
+
+		// 递归渲染权限复选框 (按树层级缩进, 父级勾选联动子级; 内置首页权限强制勾选且不可取消)
+		function buildPermHtml(nodes, selectedSet, depth) {
+			var html = '';
+			var pad = depth * 22;
+			(nodes || []).forEach(function (node) {
+				var isHome = node.code === 'menu:home';
+				var checked = (isHome || selectedSet[node.id]) ? ' checked' : '';
+				var locked = isHome ? ' disabled data-locked="1"' : '';
+				var typeLabel = node.perm_type == 1 ? '目录' : (node.perm_type == 2 ? '菜单' : '按钮');
+				html += '<div class="pear-perm-node" style="padding: 6px 0 6px ' + pad + 'px;">' +
+					'<input type="checkbox" name="perm_ids" value="' + node.id + '" lay-skin="primary"' + checked + locked +
+					' title="' + util.escape(node.name + ' (' + node.code + ')' + (isHome ? ' - 内置首页权限，不可取消' : '')) + '">' +
+					'<span class="pear-tag ' + (node.perm_type == 3 ? 'pear-tag-off' : 'pear-tag-ok') + '" style="margin-left: 8px;">' + typeLabel + '</span>' +
+					(isHome ? '<span class="pear-desc" style="margin-left: 8px;">必选，不可取消</span>' : '') +
+					'</div>';
+				if (node.children && node.children.length) {
+					html += buildPermHtml(node.children, selectedSet, depth + 1);
+				}
+			});
+			return html;
+		}
+
+		// 收集某权限节点的全部子孙 id
+		function collectDescendants(nodes, targetId, result) {
+			(nodes || []).forEach(function (node) {
+				if (node.id == targetId) {
+					(function walk(list) {
+						(list || []).forEach(function (child) {
+							result[child.id] = true;
+							walk(child.children);
+						});
+					})(node.children);
+				} else if (node.children && node.children.length) {
+					collectDescendants(node.children, targetId, result);
+				}
+			});
+		}
+
+		function openPermissionAssign(row) {
+			var selectedSet = {};
+			(row.permission_ids || []).forEach(function (id) {
+				selectedSet[id] = true;
+			});
+			var html = '<div class="pear-perm-tree-box">';
+			html += '<div class="pear-desc" style="padding: 0 0 8px;">首页权限为内置必选权限，所有角色默认拥有且不可取消</div>';
+			html += '<form class="layui-form" onsubmit="return false;">';
+			html += buildPermHtml(state.permissionTree, selectedSet, 0);
+			if (!state.permissionTree.length) {
+				html += '<div class="pear-desc">暂无可分配的权限，请先在权限管理中维护</div>';
+			}
+			html += '</form></div>';
+
+			layer.open({
+				type: 1,
+				title: '分配权限 - ' + util.escape(row.name || row.code),
+				area: ['600px', '560px'],
+				content: html,
+				btn: ['保存', '取消'],
+				success: function (layero) {
+					form.render('checkbox');
+					// 父节点勾选/取消时联动其全部子孙节点 (内置首页权限不可取消)
+					$(layero).find('input[name="perm_ids"]').on('click', function () {
+						if ($(this).attr('data-locked') === '1') {
+							this.checked = true;
+							form.render('checkbox');
+							return;
+						}
+						var checked = this.checked;
+						var id = parseInt($(this).val(), 10);
+						var desc = {};
+						collectDescendants(state.permissionTree, id, desc);
+						$(layero).find('input[name="perm_ids"]').each(function () {
+							if (desc[parseInt($(this).val(), 10)] && $(this).attr('data-locked') !== '1') {
+								this.checked = checked;
+							}
+						});
+						form.render('checkbox');
+					});
+				},
+				yes: function (index, layero) {
+					var ids = [];
+					$(layero).find('input[name="perm_ids"]:checked').each(function () {
+						ids.push(parseInt($(this).val(), 10));
+					});
+					auth.post('/roles/permissions', { id: row.id, permission_ids: ids }).then(function () {
+						layer.close(index);
+						popup.success('权限已更新');
+						loadRoles();
+					}).catch(function (err) {
+						if (err && err.code !== 401) {
+							popup.failure(err.msg || '分配失败');
+						}
+					});
+				}
+			});
+		}
+
+		function confirmDelete(row) {
+			layer.confirm('确定删除角色「' + util.escape(row.name || row.code) + '」吗？仍有用户关联时无法删除。', {
+				icon: 3,
+				title: '删除确认'
+			}, function (index) {
+				auth.post('/roles/delete', { id: row.id }).then(function () {
+					layer.close(index);
+					popup.success('删除成功');
+					loadRoles();
+				}).catch(function (err) {
+					if (err && err.code !== 401) {
+						popup.failure(err.msg || '删除失败');
+					}
+				});
+			});
+		}
+
+		table.on('toolbar(roleTable)', function (obj) {
+			if (obj.event === 'create') {
+				openRoleForm(null);
+			} else if (obj.event === 'refresh') {
+				loadRoles();
+			}
+		});
+
+		table.on('tool(roleTable)', function (obj) {
+			var row = obj.data;
+			if (obj.event === 'edit') {
+				openRoleForm(row);
+			} else if (obj.event === 'permissions') {
+				if (state.permissionTree.length) {
+					openPermissionAssign(row);
+				} else {
+					loadPermissions().then(function () {
+						openPermissionAssign(row);
+					});
+				}
+			} else if (obj.event === 'delete') {
+				confirmDelete(row);
+			}
+		});
+
+		auth.me().then(function () {
+			if (auth.hasAnyPerm(['system:permission:list', 'system:role:permissions'])) {
+				return loadPermissions();
+			}
+		}).then(function () {
+			loadRoles();
+		}).catch(function (err) {
+			if (err && err.code !== 401) {
+				popup.failure(err.msg || '页面初始化失败');
+			}
+		});
+	});
+</script>
