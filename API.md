@@ -23,6 +23,7 @@ layui.use(['admin', 'popup'], function () {
 | `component/pear/module/tools.js` | `tools` | 工具函数 |
 | `component/pear/module/editor.js` | `editor` | 富文本编辑器（wangEditor 5 封装，含主题适配与 textarea 同步） |
 | `component/pear/module/qrcode.js` | `qrcode` | 二维码生成（Canvas 渲染、中心 logo、PNG 下载） |
+| `component/pear/module/notice.js` | `notice` | 轻量 Toast Notification 通知（堆叠、进度条、操作按钮、明暗主题适配） |
 | `component/pear/module/extends/popup.js` | `popup` | 轻提示（基于 `layer.msg`） |
 | `component/pear/module/extends/toast.js` | `toast` | iziToast 封装 |
 | `component/pear/module/extends/count.js` | `count` | 数字滚动动画 |
@@ -491,6 +492,80 @@ iziToast 封装（单例对象）。
 toast.success({ message: '保存成功' });
 toast.info({ message: '提示内容', position: 'topCenter' });
 ```
+
+---
+
+## notice
+
+轻量级 Toast Notification 通知组件（单例对象，基于 layui `jquery` 模块封装，样式 `component/pear/css/module/notice.css` 已在 `pear.css` 引入）。默认右上角堆叠显示、3 秒自动关闭，支持进度条、悬停暂停、操作按钮与实例更新，明暗主题与移动端自适应。
+
+### 便捷方法
+
+| 方法 | 参数 | 说明 |
+| --- | --- | --- |
+| `info(message, options?)` | `message: string \| Options`, `options?: Options` | 普通信息（蓝色） |
+| `success(message, options?)` | 同上 | 成功（绿色） |
+| `warning(message, options?)` | 同上 | 警告（橙色） |
+| `error(message, options?)` | 同上 | 错误（红色） |
+| `loading(message, options?)` | 同上 | 加载中（主题色，未显式指定 `timeout` 时默认不自动关闭） |
+| `show(options)` | `Options \| string` | 通用展示，返回实例对象 |
+| `close(target)` | `id: string \| 实例` | 关闭指定通知，返回是否关闭成功 |
+| `closeAll(position?)` | `position?: string` | 关闭全部或指定位置的通知，返回 `notice` |
+| `config(options?)` | 默认配置对象 | 合并全局默认配置；不传参时返回当前默认配置副本 |
+| `destroy()` | — | 立即移除全部通知与容器（不影响全局默认配置） |
+
+### 选项
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `id` | 自动生成 | 通知 id；同一 id 已存在时先移除旧通知 |
+| `type` | `'info'` | `info` / `success` / `warning` / `error` / `loading` |
+| `title` | `''` | 标题 |
+| `message` | `''` | 内容文本 |
+| `position` | `'top-right'` | `top-left` / `top-center` / `top-right` / `bottom-left` / `bottom-center` / `bottom-right`（兼容驼峰写法 `topRight` 等） |
+| `timeout` | `3000` | 自动关闭时长（ms）；`0` 表示不自动关闭 |
+| `close` | `true` | 是否显示关闭按钮 |
+| `progress` | `false` | 是否显示自动关闭进度条（`timeout > 0` 时生效） |
+| `pauseOnHover` | `true` | 鼠标悬停时暂停倒计时与进度条 |
+| `closeOnClick` | `false` | 点击通知关闭 |
+| `maxCount` | `5` | 同一位置最多同时显示的数量，超出时移除最早的通知；`0` 不限制 |
+| `className` | `''` | 附加到通知元素的自定义类名 |
+| `html` | `false` | `title` / `message` 是否按 HTML 解析（默认纯文本渲染，避免 XSS） |
+| `buttons` | `[]` | 操作按钮数组 `[{ text, type: 'default' \| 'primary', onClick(instance) }]` |
+| `onClose` | — | 关闭动画结束后回调 `function(instance)` |
+
+### 实例对象
+
+| 成员 | 说明 |
+| --- | --- |
+| `id` | 通知 id |
+| `update(options)` | 更新类型/标题/内容/按钮等并重新计时（由 `loading` 更新为其它类型且未传 `timeout` 时恢复默认自动关闭时长），返回实例 |
+| `close()` | 关闭当前通知，返回实例 |
+
+```js
+layui.use(['notice'], function () {
+	var notice = layui.notice;
+
+	notice.success('保存成功');
+	notice.warning('磁盘空间不足', { title: '系统提示', position: 'bottomRight', timeout: 5000, progress: true });
+
+	var current = notice.loading('正在提交...');
+	current.update({ type: 'success', message: '提交成功', timeout: 2000 });
+
+	notice.show({
+		type: 'warning',
+		title: '未保存的修改',
+		message: '检测到表单内容已修改，是否保存？',
+		timeout: 0,
+		buttons: [
+			{ text: '保存', type: 'primary', onClick: function (instance) { instance.close(); } },
+			{ text: '忽略', onClick: function (instance) { instance.close(); } }
+		]
+	});
+});
+```
+
+示例页面：`view/component/notice.html`。
 
 ---
 

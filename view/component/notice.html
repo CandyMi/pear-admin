@@ -1,0 +1,170 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="noticePage" class="pear-container pear-system-page">
+	<div class="layui-card">
+		<div class="layui-card-header">基础通知</div>
+		<div class="layui-card-body">
+			<div class="pear-desc" style="margin-bottom: 12px;">基于 layui jquery 模块封装的轻量级 Toast Notification 组件，支持信息、成功、警告、错误、加载五种类型，默认右上角堆叠显示并在 3 秒后自动关闭；自动适配明暗主题与移动端。</div>
+			<button type="button" class="layui-btn" data-notice-type="info">普通信息</button>
+			<button type="button" class="layui-btn layui-btn-normal" data-notice-type="success">成功提示</button>
+			<button type="button" class="layui-btn layui-btn-warm" data-notice-type="warning">警告提示</button>
+			<button type="button" class="layui-btn layui-btn-danger" data-notice-type="error">错误提示</button>
+			<button type="button" class="layui-btn layui-btn-primary" data-notice-type="loading">加载中提示</button>
+		</div>
+	</div>
+
+	<div class="layui-card">
+		<div class="layui-card-header">位置与进度条</div>
+		<div class="layui-card-body">
+			<div class="pear-desc" style="margin-bottom: 12px;">通过 position 指定显示位置（也兼容 toast 模块的驼峰写法 topRight 等），同一位置超出 maxCount 时自动移除最早的通知；progress: true 显示自动关闭进度条，悬停可暂停倒计时。</div>
+			<form class="layui-form" onsubmit="return false;">
+				<div class="layui-form-item" style="margin-bottom: 0;">
+					<label class="layui-form-label">显示位置</label>
+					<div class="layui-input-inline" style="width: 180px;">
+						<select id="noticePosition">
+							<option value="topRight">右上角 (默认)</option>
+							<option value="topCenter">顶部居中</option>
+							<option value="topLeft">左上角</option>
+							<option value="bottomRight">右下角</option>
+							<option value="bottomCenter">底部居中</option>
+							<option value="bottomLeft">左下角</option>
+						</select>
+					</div>
+					<button type="button" class="layui-btn" id="noticePositionBtn">带标题通知</button>
+					<button type="button" class="layui-btn layui-btn-normal" id="noticeProgressBtn">进度条通知</button>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<div class="layui-card">
+		<div class="layui-card-header">交互与实例方法</div>
+		<div class="layui-card-body">
+			<div class="pear-desc" style="margin-bottom: 12px;">show() 返回实例对象，可通过 update() 更新内容（如 loading 完成后切换为 success）或 close() 手动关闭；支持操作按钮、自定义 id 去重与关闭全部。</div>
+			<button type="button" class="layui-btn" id="noticeLoadingBtn">loading 更新为 success</button>
+			<button type="button" class="layui-btn layui-btn-warm" id="noticeActionBtn">带操作按钮</button>
+			<button type="button" class="layui-btn layui-btn-primary" id="noticeCloseAllBtn">关闭全部</button>
+		</div>
+	</div>
+
+	<div class="layui-card">
+		<div class="layui-card-header">使用示例</div>
+		<div class="layui-card-body">
+			<pre style="margin: 0; padding: 12px 16px; background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.2); border-radius: var(--global-border-radius); overflow-x: auto; font-size: 12px; line-height: 20px;"><code>layui.use(['notice'], function () {
+    var notice = layui.notice;
+
+    notice.success('保存成功');
+    notice.warning('磁盘空间不足', { title: '系统提示', position: 'bottomRight', timeout: 5000, progress: true });
+
+    var current = notice.loading('正在提交...');
+    current.update({ type: 'success', message: '提交成功', timeout: 2000 });
+
+    notice.show({
+        type: 'warning',
+        title: '未保存的修改',
+        message: '检测到表单内容已修改，是否保存？',
+        timeout: 0,
+        buttons: [
+            { text: '保存', type: 'primary', onClick: function (item) { item.close(); } },
+            { text: '忽略', onClick: function (item) { item.close(); } }
+        ]
+    });
+});</code></pre>
+		</div>
+	</div>
+</div>
+
+<script>
+	layui.use(['jquery', 'form', 'notice'], function () {
+		var $ = layui.jquery,
+			form = layui.form,
+			notice = layui.notice;
+
+		var $page = $('#noticePage');
+
+		form.render('select');
+
+		var textMap = {
+			info: '这是一条普通提示信息',
+			success: '数据保存成功',
+			warning: '当前操作存在风险，请谨慎处理',
+			error: '请求失败，请稍后重试',
+			loading: '正在加载数据...'
+		};
+
+		function getPosition() {
+			return $page.find('#noticePosition').val();
+		}
+
+		// 基础通知
+		$page.find('[data-notice-type]').on('click', function () {
+			var type = $(this).attr('data-notice-type');
+			notice[type](textMap[type], type === 'loading' ? { title: '请稍候' } : null);
+		});
+
+		// 指定位置的通知
+		$page.find('#noticePositionBtn').on('click', function () {
+			notice.success({
+				title: '操作成功',
+				message: '通知显示位置：' + getPosition(),
+				position: getPosition()
+			});
+		});
+
+		// 带进度条的通知
+		$page.find('#noticeProgressBtn').on('click', function () {
+			notice.info('悬停可暂停倒计时，进度条同步暂停', {
+				title: '自动关闭',
+				position: getPosition(),
+				timeout: 5000,
+				progress: true
+			});
+		});
+
+		// loading 更新为 success (自定义 id, 重复点击会替换旧通知)
+		$page.find('#noticeLoadingBtn').on('click', function () {
+			var current = notice.show({
+				id: 'notice-demo-loading',
+				type: 'loading',
+				title: '提交中',
+				message: '正在保存数据...',
+				close: false
+			});
+			setTimeout(function () {
+				current.update({
+					type: 'success',
+					title: '提交成功',
+					message: '数据已保存',
+					timeout: 2000
+				});
+			}, 1500);
+		});
+
+		// 带操作按钮的通知
+		$page.find('#noticeActionBtn').on('click', function () {
+			notice.warning({
+				title: '未保存的修改',
+				message: '检测到表单内容已修改，是否保存？',
+				timeout: 0,
+				buttons: [{
+					text: '保存',
+					type: 'primary',
+					onClick: function (instance) {
+						instance.close();
+						notice.success('已保存');
+					}
+				}, {
+					text: '忽略',
+					onClick: function (instance) {
+						instance.close();
+					}
+				}]
+			});
+		});
+
+		// 关闭全部
+		$page.find('#noticeCloseAllBtn').on('click', function () {
+			notice.closeAll();
+		});
+	});
+</script>

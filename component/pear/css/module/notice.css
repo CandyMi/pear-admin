@@ -1,0 +1,381 @@
+/* 轻量级 Toast Notification 通知组件样式 (明暗主题与移动端适配) */
+.pear-notice-container {
+	position: fixed;
+	z-index: 19891100;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 340px;
+	max-width: calc(100vw - 24px);
+	pointer-events: none;
+}
+
+.pear-notice-container[data-position^="top"] {
+	top: 16px;
+}
+
+.pear-notice-container[data-position^="bottom"] {
+	bottom: 16px;
+}
+
+.pear-notice-container[data-position$="-right"] {
+	right: 16px;
+}
+
+.pear-notice-container[data-position$="-left"] {
+	left: 16px;
+}
+
+.pear-notice-container[data-position$="-center"] {
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+.pear-notice {
+	/* 主题变量 (暗色模式在下方覆盖) */
+	--pear-notice-accent: #1e9fff;
+	--pear-notice-accent-soft: rgba(30, 159, 255, .12);
+	--pear-notice-bg: #ffffff;
+	--pear-notice-title: rgba(0, 0, 0, .85);
+	--pear-notice-text: rgba(0, 0, 0, .6);
+	--pear-notice-border: rgba(0, 0, 0, .08);
+	--pear-notice-shadow: 0 6px 18px rgba(0, 0, 0, .12);
+	--pear-notice-icon-color: rgba(0, 0, 0, .45);
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	width: 100%;
+	padding: 12px 12px 12px 14px;
+	box-sizing: border-box;
+	background-color: var(--pear-notice-bg);
+	border: 1px solid var(--pear-notice-border);
+	border-radius: var(--global-border-radius);
+	box-shadow: var(--pear-notice-shadow);
+	color: var(--pear-notice-text);
+	font-size: 13px;
+	line-height: 20px;
+	overflow: hidden;
+	pointer-events: auto;
+	animation-duration: .26s;
+	animation-timing-function: ease;
+	animation-fill-mode: both;
+	transition: opacity .2s ease, transform .2s ease;
+}
+
+.pear-notice *,
+.pear-notice *::before,
+.pear-notice *::after {
+	box-sizing: border-box;
+}
+
+/* 类型配色 (沿用 layui 标准语义色) */
+.pear-notice[data-type="success"] {
+	--pear-notice-accent: #16b777;
+	--pear-notice-accent-soft: rgba(22, 183, 119, .12);
+}
+
+.pear-notice[data-type="warning"] {
+	--pear-notice-accent: #ffb800;
+	--pear-notice-accent-soft: rgba(255, 184, 0, .14);
+}
+
+.pear-notice[data-type="error"] {
+	--pear-notice-accent: #ff5722;
+	--pear-notice-accent-soft: rgba(255, 87, 34, .12);
+}
+
+.pear-notice[data-type="loading"] {
+	--pear-notice-accent: var(--global-primary-color, #16baaa);
+	--pear-notice-accent-soft: rgba(128, 128, 128, .12);
+}
+
+/* 类型图标 */
+.pear-notice-icon {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 50%;
+	background-color: var(--pear-notice-accent-soft);
+	color: var(--pear-notice-accent);
+}
+
+.pear-notice-icon .layui-icon {
+	font-size: 14px;
+	line-height: 1;
+}
+
+.pear-notice-loading .pear-notice-icon .layui-icon {
+	animation: pear-notice-spin 1s linear infinite;
+}
+
+/* 文本主体 */
+.pear-notice-body {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding-top: 3px;
+}
+
+.pear-notice-title {
+	color: var(--pear-notice-title);
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 20px;
+	word-break: break-word;
+}
+
+.pear-notice-title + .pear-notice-message {
+	margin-top: 2px;
+}
+
+.pear-notice-message {
+	color: var(--pear-notice-text);
+	word-break: break-word;
+}
+
+/* 操作按钮 */
+.pear-notice-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.pear-notice-btn {
+	height: 26px;
+	padding: 0 12px;
+	font-size: 12px;
+	line-height: 24px;
+	color: var(--pear-notice-title);
+	background-color: transparent;
+	border: 1px solid var(--pear-notice-border);
+	border-radius: var(--global-border-radius);
+	cursor: pointer;
+	transition: color .2s, border-color .2s, background-color .2s, opacity .2s;
+}
+
+.pear-notice-btn:hover {
+	color: var(--pear-notice-accent);
+	border-color: var(--pear-notice-accent);
+}
+
+.pear-notice-btn-primary {
+	color: var(--global-primary-contrast, #ffffff);
+	background-color: var(--global-primary-color, #16baaa);
+	border-color: var(--global-primary-color, #16baaa);
+}
+
+.pear-notice-btn-primary:hover {
+	color: var(--global-primary-contrast, #ffffff);
+	border-color: var(--global-primary-color, #16baaa);
+	opacity: .86;
+}
+
+/* 关闭按钮 */
+.pear-notice-close {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	margin: -1px -2px 0 0;
+	padding: 0;
+	color: var(--pear-notice-icon-color);
+	background-color: transparent;
+	border: 0;
+	border-radius: var(--global-border-radius);
+	cursor: pointer;
+	transition: color .2s, background-color .2s;
+}
+
+.pear-notice-close:hover {
+	color: var(--pear-notice-title);
+	background-color: rgba(128, 128, 128, .14);
+}
+
+.pear-notice-close .layui-icon {
+	font-size: 12px;
+	line-height: 1;
+}
+
+/* 自动关闭进度条 */
+.pear-notice-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 2px;
+	overflow: hidden;
+}
+
+.pear-notice-progress-bar {
+	width: 100%;
+	height: 100%;
+	background-color: var(--pear-notice-accent);
+	transform-origin: left center;
+	animation-name: pear-notice-progress;
+	animation-timing-function: linear;
+	animation-fill-mode: forwards;
+}
+
+.pear-notice-hover-pause:hover .pear-notice-progress-bar {
+	animation-play-state: paused;
+}
+
+@keyframes pear-notice-progress {
+	from {
+		transform: scaleX(1);
+	}
+
+	to {
+		transform: scaleX(0);
+	}
+}
+
+/* 进入/退出动画 (按位置方向区分) */
+.pear-notice-container[data-position$="-right"] .pear-notice {
+	animation-name: pear-notice-in-right;
+}
+
+.pear-notice-container[data-position$="-left"] .pear-notice {
+	animation-name: pear-notice-in-left;
+}
+
+.pear-notice-container[data-position="top-center"] .pear-notice {
+	animation-name: pear-notice-in-top;
+}
+
+.pear-notice-container[data-position="bottom-center"] .pear-notice {
+	animation-name: pear-notice-in-bottom;
+}
+
+@keyframes pear-notice-in-right {
+	from {
+		opacity: 0;
+		transform: translateX(24px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes pear-notice-in-left {
+	from {
+		opacity: 0;
+		transform: translateX(-24px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes pear-notice-in-top {
+	from {
+		opacity: 0;
+		transform: translateY(-16px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes pear-notice-in-bottom {
+	from {
+		opacity: 0;
+		transform: translateY(16px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes pear-notice-spin {
+	from {
+		transform: rotate(0deg);
+	}
+
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.pear-notice-container[data-position] .pear-notice.pear-notice-leave {
+	animation-name: none;
+	opacity: 0;
+	transform: scale(.96) translateY(-4px);
+	pointer-events: none;
+}
+
+/* 暗色模式 (暗色类由 admin.js 挂在 .pear-admin / body 上) */
+.pear-admin-dark .pear-notice {
+	--pear-notice-bg: #1f1f1f;
+	--pear-notice-title: rgba(255, 255, 255, .9);
+	--pear-notice-text: rgba(255, 255, 255, .65);
+	--pear-notice-border: rgba(255, 255, 255, .12);
+	--pear-notice-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+	--pear-notice-icon-color: rgba(255, 255, 255, .5);
+}
+
+.pear-admin-dark .pear-notice[data-type="info"] {
+	--pear-notice-accent-soft: rgba(30, 159, 255, .2);
+}
+
+.pear-admin-dark .pear-notice[data-type="success"] {
+	--pear-notice-accent-soft: rgba(22, 183, 119, .2);
+}
+
+.pear-admin-dark .pear-notice[data-type="warning"] {
+	--pear-notice-accent-soft: rgba(255, 184, 0, .2);
+}
+
+.pear-admin-dark .pear-notice[data-type="error"] {
+	--pear-notice-accent-soft: rgba(255, 87, 34, .2);
+}
+
+.pear-admin-dark .pear-notice[data-type="loading"] {
+	--pear-notice-accent-soft: rgba(255, 255, 255, .1);
+}
+
+/* 移动端: 横向铺满屏幕 */
+@media (max-width: 768px) {
+	.pear-notice-container {
+		left: 12px;
+		right: 12px;
+		transform: none;
+		width: auto;
+		max-width: none;
+	}
+
+	.pear-notice-container[data-position^="top"] {
+		top: 12px;
+	}
+
+	.pear-notice-container[data-position^="bottom"] {
+		bottom: 12px;
+	}
+}
+
+/* 减少动态效果偏好 */
+@media (prefers-reduced-motion: reduce) {
+	.pear-notice-container[data-position] .pear-notice {
+		animation: none;
+		transition: none;
+	}
+
+	.pear-notice-loading .pear-notice-icon .layui-icon,
+	.pear-notice-progress-bar {
+		animation: none;
+	}
+}
