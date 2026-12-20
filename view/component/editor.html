@@ -1,0 +1,154 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="editorPage" class="pear-container pear-system-page">
+	<div class="layui-card">
+		<div class="layui-card-header">基础编辑器</div>
+		<div class="layui-card-body">
+			<div class="pear-desc" style="margin-bottom: 12px;">基于 wangEditor 5 封装的 Layui 模块，支持常用排版、图片、表格与代码块；默认将本地图片转为 base64 插入，无需后端即可使用。</div>
+			<div id="editorBasic"></div>
+			<div style="margin-top: 12px;">
+				<button type="button" class="layui-btn layui-btn-sm" id="editorGetHtmlBtn">获取 HTML</button>
+				<button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="editorGetTextBtn">获取纯文本</button>
+				<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="editorSetHtmlBtn">设置内容</button>
+				<button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="editorReadonlyBtn">切换只读</button>
+				<button type="button" class="layui-btn layui-btn-sm layui-btn-danger" id="editorClearBtn">清空</button>
+			</div>
+		</div>
+	</div>
+
+	<div class="layui-card">
+		<div class="layui-card-header">表单集成</div>
+		<div class="layui-card-body">
+			<div class="pear-desc" style="margin-bottom: 12px;">直接将 textarea 作为 elem 传入，编辑器内容会自动同步回 textarea；提交时通过 getHtml() / getText() 读取。</div>
+			<form class="layui-form" id="editorForm" lay-filter="editorForm" onsubmit="return false;">
+				<div class="layui-form-item">
+					<label class="layui-form-label">标题</label>
+					<div class="layui-input-block">
+						<input type="text" name="title" class="layui-input" maxlength="100" placeholder="请输入标题" autocomplete="off">
+					</div>
+				</div>
+				<div class="layui-form-item">
+					<label class="layui-form-label">正文</label>
+					<div class="layui-input-block">
+						<textarea name="content" id="editorFormTextarea" style="display: none;"></textarea>
+					</div>
+				</div>
+				<div class="layui-form-item">
+					<div class="layui-input-block">
+						<button type="button" class="layui-btn" id="editorFormSubmitBtn">提交</button>
+						<button type="reset" class="layui-btn layui-btn-primary" id="editorFormResetBtn">重置</button>
+					</div>
+				</div>
+			</form>
+		</div>
+	</div>
+
+	<div class="layui-card">
+		<div class="layui-card-header">接入图片上传接口</div>
+		<div class="layui-card-body">
+			<div class="pear-desc" style="margin-bottom: 10px;">默认使用本地 base64 插入；接入后端上传接口时，通过 uploadImage 配置即可（透传 wangEditor 的 MENU_CONF.uploadImage），无需修改模块：</div>
+			<pre style="margin: 0; padding: 12px 16px; background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.2); border-radius: var(--global-border-radius); overflow-x: auto; font-size: 12px; line-height: 20px;"><code>// 方式一：后端上传接口（返回图片 url 的接口地址）
+editor.render({
+	elem: '#editor',
+	uploadImage: {
+		server: '/api/admin/upload',
+		fieldName: 'file'
+	}
+});
+
+// 方式二：自定义上传回调
+editor.render({
+	elem: '#editor',
+	uploadImage: function (file, insertFn) {
+		// 上传成功后调用 insertFn(url, alt, href)
+	}
+});
+
+// 关闭图片上传按钮
+editor.render({ elem: '#editor', uploadImage: false });</code></pre>
+		</div>
+	</div>
+</div>
+
+<script>
+	layui.use(['jquery', 'layer', 'popup', 'editor'], function () {
+		var $ = layui.jquery,
+			layer = layui.layer,
+			popup = layui.popup,
+			editor = layui.editor;
+
+		var $page = $('#editorPage');
+
+		// 弹窗查看文本内容 (layer 页面层 content 使用字符串, 手动转义避免 HTML 被解析)
+		function showText(title, text) {
+			var safe = String(text === null || text === undefined ? '' : text)
+				.replace(/&/g, '&amp;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;')
+				.replace(/"/g, '&quot;');
+			layer.open({
+				type: 1,
+				title: title,
+				area: ['640px', '420px'],
+				content: '<pre style="margin: 0; padding: 16px; white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 20px;">' + safe + '</pre>'
+			});
+		}
+
+		// 基础示例
+		var basicEditor = editor.render({
+			elem: $page.find('#editorBasic'),
+			height: 320,
+			placeholder: '请输入内容...',
+			value: '<h2>Pear Admin 富文本编辑器</h2><p>基于 <strong>wangEditor 5</strong> 封装的 Layui 模块，支持常用排版、链接、图片、表格与代码块。</p>'
+		});
+
+		$page.on('click', '#editorGetHtmlBtn', function () {
+			showText('HTML 内容', basicEditor.getHtml());
+		});
+
+		$page.on('click', '#editorGetTextBtn', function () {
+			showText('纯文本内容', basicEditor.getText());
+		});
+
+		$page.on('click', '#editorSetHtmlBtn', function () {
+			basicEditor.setHtml('<p>已通过 <code>setHtml()</code> 重新设置内容，当前时间：' + new Date().toLocaleString() + '</p>');
+		});
+
+		$page.on('click', '#editorReadonlyBtn', function () {
+			var readonly = !basicEditor.isReadonly();
+			basicEditor.setReadonly(readonly);
+			$(this).text(readonly ? '取消只读' : '切换只读');
+		});
+
+		$page.on('click', '#editorClearBtn', function () {
+			basicEditor.clear();
+		});
+
+		// 表单集成示例 (textarea 模式)
+		var formEditor = editor.render({
+			elem: $page.find('#editorFormTextarea'),
+			height: 240,
+			placeholder: '请输入正文...'
+		});
+
+		$page.on('click', '#editorFormSubmitBtn', function () {
+			var title = $.trim($page.find('#editorForm input[name="title"]').val());
+			if (!title) {
+				popup.warning('请输入标题');
+				return;
+			}
+			if (!$.trim(formEditor.getText())) {
+				popup.warning('请输入正文');
+				return;
+			}
+			showText('提交数据', '标题：' + title +
+				'\n\n纯文本：\n' + formEditor.getText() +
+				'\n\nHTML：\n' + formEditor.getHtml());
+		});
+
+		$page.on('click', '#editorFormResetBtn', function () {
+			formEditor.clear();
+			$page.find('#editorForm input[name="title"]').val('');
+		});
+	});
+</script>

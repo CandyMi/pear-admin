@@ -21,6 +21,7 @@ layui.use(['admin', 'popup'], function () {
 | `component/pear/module/fullscreen.js` | `fullscreen` | 全屏控制 |
 | `component/pear/module/button.js` | `button` | 按钮 Loading |
 | `component/pear/module/tools.js` | `tools` | 工具函数 |
+| `component/pear/module/editor.js` | `editor` | 富文本编辑器（wangEditor 5 封装，含主题适配与 textarea 同步） |
 | `component/pear/module/extends/popup.js` | `popup` | 轻提示（基于 `layer.msg`） |
 | `component/pear/module/extends/toast.js` | `toast` | iziToast 封装 |
 | `component/pear/module/extends/count.js` | `count` | 数字滚动动画 |
@@ -28,6 +29,7 @@ layui.use(['admin', 'popup'], function () {
 | `component/pear/module/extends/yaml.js` | `yaml` | YAML 解析/加载 |
 | `component/pear/module/extends/echarts.js` | `echarts` | ECharts（内注册了 `walden` 主题） |
 | `component/pear/module/extends/echartsTheme.js` | `echartsTheme` | `walden` 主题配置对象 |
+| `component/pear/module/extends/wangeditor.js` | `wangeditor` | wangEditor 5.1.23 富文本内核（UMD，仅末尾追加 Layui 注册） |
 
 ---
 
@@ -331,6 +333,65 @@ button.load({ elem: '.login', time: 1500, done: function () { /* ... */ } });
 | `debounce(fn, time)` | `fn: (...args) => any`, `time: ms` | 返回防抖函数 |
 | `imageToBase64(img)` | `img: HTMLImageElement` | 返回图片的 base64 dataURL |
 | `formatDateTime(value, fallback?)` | `value`: 后端 UTC 时间字符串；`fallback`: 空值占位（默认 `'-'`） | 转换为本地时间字符串 `YYYY-MM-DD HH:mm:ss` |
+
+---
+
+## editor
+
+富文本编辑器，基于 wangEditor 5 封装（内核 `component/pear/module/extends/wangeditor.js`，样式由 `component/pear/css/module/editor.css` 提供并已在 `pear.css` 引入）。浅色/暗色（`.pear-admin-dark`）变量已适配，暗色跟随后台“夜间模式”。
+
+### `editor.render(options)`
+
+返回实例对象。同一容器重复渲染会先销毁旧实例。
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `elem` | — | 必填，容器选择器或元素；传入 `textarea` 时自动在同级插入编辑区并隐藏 textarea，内容实时同步回 textarea |
+| `height` | `300` | 编辑区高度，数字按 px，或传 CSS 长度字符串（通过 `.pear-editor` 的 `--pear-editor-height` 生效） |
+| `value` | — | 初始 HTML；textarea 模式缺省取 textarea 初始值 |
+| `placeholder` | `'请输入内容...'` | 占位提示 |
+| `readonly` | `false` | 是否只读 |
+| `mode` | `'default'` | `default` 完整工具栏 / `simple` 简洁工具栏 |
+| `toolbar` | — | 工具栏配置：数组作为 `toolbarKeys`；对象透传 `createToolbar` 的 `config`（如 `excludeKeys`）；`false` 不显示工具栏 |
+| `uploadImage` | 本地 base64 | 图片上传：对象透传 wangEditor 的 `MENU_CONF.uploadImage`（如 `{ server: '/api/admin/upload', fieldName: 'file' }`）；函数作为 `customUpload(file, insertFn)`；`false` 关闭并从默认工具栏移除上传按钮 |
+| `editorConfig` | — | 透传更多 wangEditor 编辑器配置（如 `MENU_CONF`、`hoverbarKeys`、`maxLength` 等）；封装字段 `placeholder` / `readOnly` / `onChange` 优先 |
+| `onChange` | — | 内容变化回调 `function(html, instance)` |
+| `onCreated` | — | 创建完成（工具栏已就绪）回调 `function(instance)` |
+
+### 实例方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `getHtml()` | 获取 HTML 内容（空内容为 `<p><br></p>`） |
+| `getText()` | 获取纯文本 |
+| `setHtml(html)` | 设置 HTML 内容，返回实例 |
+| `clear()` | 清空内容，返回实例 |
+| `focus()` / `blur()` | 聚焦 / 失焦，返回实例 |
+| `setReadonly(bool)` | 切换只读（内部调用 `disable` / `enable`），返回实例 |
+| `isReadonly()` | 是否只读 |
+| `fullscreen()` | 切换全屏（与工具栏全屏按钮同效），返回实例 |
+| `destroy()` | 销毁编辑器并还原容器（textarea 模式恢复 textarea 显示） |
+| `getEditor()` / `getToolbar()` | 获取原始 wangEditor 编辑器 / 工具栏实例 |
+
+`editor.destroy(elem)`：销毁指定容器（或 textarea）上的编辑器实例。
+
+```js
+layui.use(['editor'], function () {
+    var editor = layui.editor;
+
+    var rich = editor.render({
+        elem: '#editorBasic',
+        height: 320,
+        value: '<p>初始内容</p>',
+        onChange: function (html, instance) { /* 同步业务状态 */ }
+    });
+
+    rich.getHtml();
+    rich.setHtml('<p>新内容</p>');
+});
+```
+
+示例页面：`view/component/editor.html`。
 
 ---
 

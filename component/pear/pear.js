@@ -19,11 +19,13 @@ layui.config({
 	button: "button",
 	auth: "auth",
 	tools: "tools",
+	editor: "editor",
 	popup: "extends/popup",
 	count: "extends/count",
 	toast: "extends/toast",
 	nprogress: "extends/nprogress",
 	echarts: "extends/echarts",
 	echartsTheme: "extends/echartsTheme",
-	yaml: "extends/yaml"
+	yaml: "extends/yaml",
+	wangeditor: "extends/wangeditor"
 }).use([], function () { });

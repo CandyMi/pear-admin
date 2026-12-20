@@ -1,0 +1,179 @@
+/* 富文本编辑器组件样式 (基于 wangEditor 5) */
+@import url("wangeditor.css?v=5.1.23");
+
+/* 容器与主题变量映射 (颜色统一取自 admin/css/variables.css 或 wangEditor 变量) */
+.pear-editor {
+	--w-e-textarea-bg-color: #ffffff;
+	--w-e-textarea-color: #333333;
+	--w-e-textarea-border-color: #e6e6e6;
+	--w-e-textarea-slight-border-color: #f0f0f0;
+	--w-e-textarea-slight-color: #b5b5b5;
+	--w-e-textarea-slight-bg-color: #f6f6f6;
+	--w-e-textarea-selected-border-color: var(--global-primary-color);
+	--w-e-textarea-handler-bg-color: var(--global-primary-color);
+	--w-e-toolbar-color: #595959;
+	--w-e-toolbar-bg-color: #fafafa;
+	--w-e-toolbar-active-color: var(--global-primary-text);
+	--w-e-toolbar-active-bg-color: rgba(0, 0, 0, .04);
+	--w-e-toolbar-disabled-color: #b5b5b5;
+	--w-e-toolbar-border-color: #e6e6e6;
+	--w-e-modal-button-bg-color: #fafafa;
+	--w-e-modal-button-border-color: #d9d9d9;
+
+	position: relative;
+	width: 100%;
+	border: 1px solid var(--w-e-textarea-border-color);
+	border-radius: var(--global-border-radius);
+	background-color: var(--w-e-textarea-bg-color);
+	overflow: hidden;
+	box-sizing: border-box;
+}
+
+.pear-editor *,
+.pear-editor *::before,
+.pear-editor *::after {
+	box-sizing: border-box;
+}
+
+.pear-editor:focus-within {
+	border-color: var(--global-primary-color);
+}
+
+.pear-editor .pear-editor-toolbar {
+	background-color: var(--w-e-toolbar-bg-color);
+	border-bottom: 1px solid var(--w-e-toolbar-border-color);
+}
+
+.pear-editor .pear-editor-content {
+	display: flex;
+	flex-direction: column;
+	height: var(--pear-editor-height, 300px);
+	min-height: 0;
+	background-color: var(--w-e-textarea-bg-color);
+}
+
+.pear-editor .w-e-text-container {
+	flex: 1 1 auto;
+	min-height: 0;
+	height: 100% !important;
+	background-color: transparent;
+}
+
+.pear-editor .w-e-text-container [data-slate-editor] {
+	min-height: 100%;
+	padding: 8px 12px;
+	color: var(--w-e-textarea-color);
+}
+
+.pear-editor .w-e-text-container [data-slate-editor] p:first-child {
+	margin-top: 8px;
+}
+
+.pear-editor .w-e-text-container [data-slate-editor] p:last-child {
+	margin-bottom: 8px;
+}
+
+/* 工具栏下拉面板圆角与主题一致 */
+.pear-editor .w-e-bar-item-group .w-e-bar-item-menus-container,
+.pear-editor .w-e-select-list,
+.pear-editor .w-e-drop-panel,
+.pear-editor .w-e-modal {
+	border-radius: var(--global-border-radius);
+}
+
+/* 全屏: wangEditor 会给 .pear-editor 添加 w-e-full-screen-container (需高于顶栏/侧栏层级;
+   覆盖下方 .pear-editor 的 position: relative, 恢复 wangEditor 的全屏定位) */
+.pear-editor.w-e-full-screen-container {
+	position: fixed !important;
+	z-index: 1999 !important;
+	border: none;
+	border-radius: 0;
+}
+
+.pear-editor.w-e-full-screen-container .pear-editor-content {
+	flex: 1 1 auto;
+	height: auto !important;
+}
+
+/* 暗色模式 (暗色类由 admin.js switchTheme 挂在 .pear-admin 上) */
+.pear-admin-dark .pear-editor {
+	--w-e-textarea-bg-color: #141414;
+	--w-e-textarea-color: rgba(255, 255, 255, .85);
+	--w-e-textarea-border-color: rgba(255, 255, 255, .12);
+	--w-e-textarea-slight-border-color: rgba(255, 255, 255, .10);
+	--w-e-textarea-slight-color: rgba(255, 255, 255, .35);
+	--w-e-textarea-slight-bg-color: rgba(255, 255, 255, .06);
+	--w-e-textarea-selected-border-color: var(--global-primary-color);
+	--w-e-textarea-handler-bg-color: var(--global-primary-color);
+	--w-e-toolbar-color: rgba(255, 255, 255, .72);
+	--w-e-toolbar-bg-color: #1f1f1f;
+	--w-e-toolbar-active-color: #ffffff;
+	--w-e-toolbar-active-bg-color: rgba(255, 255, 255, .08);
+	--w-e-toolbar-disabled-color: rgba(255, 255, 255, .30);
+	--w-e-toolbar-border-color: rgba(255, 255, 255, .12);
+	--w-e-modal-button-bg-color: rgba(255, 255, 255, .06);
+	--w-e-modal-button-border-color: rgba(255, 255, 255, .16);
+}
+
+/* 暗色下代码块配色 (wangEditor 内置高亮为浅色主题色, 暗色下覆盖为可读色) */
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code {
+	background-color: rgba(255, 255, 255, .06);
+	color: rgba(255, 255, 255, .82);
+}
+
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.comment,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.cdata,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.doctype,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.prolog {
+	color: #8b949e;
+}
+
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.keyword,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.atrule {
+	color: #ff7b72;
+}
+
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.string,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.char,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.attr-name,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.selector {
+	color: #a5d6ff;
+}
+
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.number,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.boolean,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.constant,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.tag {
+	color: #79c0ff;
+}
+
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.function,
+.pear-admin-dark .pear-editor .w-e-text-container [data-slate-editor] pre > code .token.class-name {
+	color: #d2a8ff;
+}
+
+/* 移动端: 收紧工具栏高度 */
+@media (max-width: 768px) {
+	.pear-editor .w-e-toolbar {
+		padding: 0;
+	}
+
+	.pear-editor .w-e-bar-item {
+		height: 36px;
+		padding: 2px;
+	}
+
+	.pear-editor .w-e-bar-item button {
+		height: 30px;
+		padding: 0 6px;
+	}
+
+	.pear-editor .w-e-bar-divider {
+		height: 36px;
+		margin: 0 2px;
+	}
+
+	.pear-editor .w-e-text-container [data-slate-editor] {
+		padding: 8px 10px;
+	}
+}
