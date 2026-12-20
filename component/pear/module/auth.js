@@ -265,6 +265,14 @@ layui.define(['jquery', 'layer'], function (exports) {
 		menu: function () {
 			return request('GET', '/menu');
 		},
+		/** 站点信息 (需登录, 所有已登录用户可读): { site_name, announcement } */
+		siteInfo: function () {
+			return request('GET', '/site');
+		},
+		/** 站点公开信息 (无需登录): { site_name }, 供登录/初始化页显示站点名称 */
+		publicSiteInfo: function () {
+			return request('GET', '/site/public', null, { auth: false });
+		},
 		/** 获取已缓存的当前用户信息 (未调用过 me() 时为 null) */
 		currentUser: function () {
 			return currentUser;

@@ -59,7 +59,7 @@
 	</div>
 	<!-- 资 源 引 入 -->
 	<script src="./component/layui/layui.js?v=2.13.9"></script>
-	<script src="./component/pear/pear.js?v=4.0.6"></script>
+	<script src="./component/pear/pear.js?v=4.0.7"></script>
 	<script>
 		layui.use(['form', 'popup', 'auth', 'jquery', 'yaml'], function () {
 			var form = layui.form;
@@ -73,6 +73,20 @@
 			// 读取接口前缀配置 (api.base), 缺省/空保持同源 /api/admin
 			var config = yaml.load('config/pear.config.yml') || {};
 			auth.setApiBase(config.api && config.api.base);
+
+			// 站点名称: 系统设置优先, 接口不可用时回退静态配置
+			function applySiteName(name) {
+				if (!name) {
+					return;
+				}
+				$('.top-log-title span').text(name);
+				document.title = name + ' - 登录';
+			}
+			auth.publicSiteInfo().then(function (data) {
+				applySiteName((data && data.site_name) || (config.logo && config.logo.title));
+			}).catch(function () {
+				applySiteName(config.logo && config.logo.title);
+			});
 
 			function setLoading(loading) {
 				if (loading) {

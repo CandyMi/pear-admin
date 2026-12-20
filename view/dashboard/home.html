@@ -1,6 +1,11 @@
 <link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
 
 <div id="homePage" class="pear-container pear-system-page">
+	<div class="layui-card pear-notice-card" id="homeNotice" style="display: none; margin-bottom: 10px;">
+		<div class="layui-card-header">公告</div>
+		<div class="layui-card-body" id="homeNoticeText"></div>
+	</div>
+
 	<div class="layui-card">
 		<div class="layui-card-body" style="padding: 28px 24px;">
 			<div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
@@ -83,6 +88,22 @@
 			});
 		});
 
+		// 站点公告 (与管理员仪表盘共用 /site, 普通用户首页同样展示)
+		function loadNotice() {
+			auth.siteInfo().then(function (data) {
+				data = data || {};
+				if (data.announcement) {
+					$page.find('#homeNoticeText').text(data.announcement);
+					$page.find('#homeNotice').show();
+				} else {
+					$page.find('#homeNotice').hide();
+				}
+			}).catch(function () {
+				$page.find('#homeNotice').hide();
+			});
+		}
+
 		loadUser();
+		loadNotice();
 	});
 </script>

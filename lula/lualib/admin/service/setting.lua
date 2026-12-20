@@ -35,7 +35,7 @@ local setmetatable = setmetatable
 local DEFS = {
   { key = 'site_name', value_type = 'string', group_key = 'basic', remark = '站点名称',
     max_len = 64, default = 'Lula Admin' },
-  { key = 'site_announcement', value_type = 'string', group_key = 'basic', remark = '仪表盘公告',
+  { key = 'site_announcement', value_type = 'string', group_key = 'basic', remark = '站点公告',
     max_len = 500, default = '' },
   { key = 'page_size', value_type = 'int', group_key = 'basic', remark = '默认分页大小 (5-100)',
     min = 5, max = 100, default = '10' },
@@ -99,6 +99,50 @@ function SettingService:_build_items(rows)
     }
   end
   return items
+end
+
+---comment 读取设置值映射 (失败返回空表, 供公共站点信息读取使用)
+---@return table<string,string>
+function SettingService:_read_values()
+  local values = { }
+  local rows, err = self.setting:all()
+  if not rows then
+    Logger.warn('setting.read', tostring(err))
+    return values
+  end
+  for i = 1, #rows do
+    local row = rows[i]
+    if type(row.lula_key) == 'string' then
+      values[row.lula_key] = row.lula_value or ''
+    end
+  end
+  return values
+end
+
+---comment 站点公开信息 (无需登录: 仅站点名称, 供登录/初始化页显示)
+---@return table @Result
+function SettingService:public_info()
+  local values = self:_read_values()
+  local site_name = values.site_name
+  if site_name == nil or site_name == '' then
+    site_name = DEF_INDEX.site_name.default
+  end
+  return Result.ok({ site_name = site_name })
+end
+
+---comment 站点信息 (所有已登录用户可读: 站点名称与公告, 不要求系统设置权限)
+---@param user_ctx table @已登录用户上下文 (路由层已校验登录)
+---@return table @Result
+function SettingService:site_info(user_ctx)
+  local values = self:_read_values()
+  local site_name = values.site_name
+  if site_name == nil or site_name == '' then
+    site_name = DEF_INDEX.site_name.default
+  end
+  return Result.ok({
+    site_name = site_name,
+    announcement = values.site_announcement or DEF_INDEX.site_announcement.default,
+  })
 end
 
 ---comment 读取全部系统设置

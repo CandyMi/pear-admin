@@ -332,7 +332,7 @@ ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
 -- ----------------------------------------------------------------------------
 INSERT INTO `lula_admin_setting` (`lula_key`, `lula_value`, `value_type`, `group_key`, `remark`) VALUES
   ('site_name', 'Lula Admin', 'string', 'basic', '站点名称'),
-  ('site_announcement', '', 'string', 'basic', '仪表盘公告'),
+  ('site_announcement', '', 'string', 'basic', '站点公告'),
   ('page_size', '10', 'int', 'basic', '默认分页大小 (5-100)')
 ON DUPLICATE KEY UPDATE
   `value_type` = VALUES(`value_type`), `group_key` = VALUES(`group_key`), `remark` = VALUES(`remark`);

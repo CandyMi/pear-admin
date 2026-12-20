@@ -2,7 +2,7 @@
 --
 -- 统一约定:
 --   - 查询接口 GET, 写操作统一 POST (与 http/security.lua 的 POST 来源校验一致)
---   - 除仪表盘统计外均做登录校验 + 权限码校验 (见 http/guard.lua)
+--   - 除站点公开信息 /api/admin/site/public 外均需登录; 敏感查询/写操作额外校验权限码 (见 http/guard.lua)
 --   - 危险操作额外要求超级管理员 (guard:require_super), 服务层再次校验 + 密码确认
 -- 用法: local Routes = require "admin.http.routes"; Routes.register(server, deps)
 
@@ -160,6 +160,16 @@ function Routes.register(server, deps)
   end)
   get('/api/admin/operation-logs', 'system:log:operation', function (req, res, user, query)
     Response.send_result(res, deps.logs:operation_logs(user, query))
+  end)
+
+  -- ── 站点信息 ──────────────────────────────────────────────────────────
+  -- 公开接口: 仅站点名称, 供登录/初始化页显示 (无需登录)
+  Router.json(server, '/api/admin/site/public', { 'GET' }, function (req, res)
+    Response.send_result(res, deps.settings:public_info())
+  end)
+  -- 已登录用户均可读取站点名称与公告 (不要求额外权限码)
+  get('/api/admin/site', nil, function (req, res, user)
+    Response.send_result(res, deps.settings:site_info(user))
   end)
 
   -- ── 仪表盘 ────────────────────────────────────────────────────────────

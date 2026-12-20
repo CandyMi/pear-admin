@@ -58,6 +58,8 @@ layui.use(['admin', 'popup'], function () {
 | `logout()` | — | `POST /logout`，注销当前会话（失败也由调用方自行清理并跳转） |
 | `me()` | — | `GET /me` → `{ user: { id, username, nickname, avatar, email, roles, permissions, is_super } }` |
 | `menu()` | — | `GET /menu` → 当前用户 RBAC 可见菜单数组（首项固定为内置首页节点 `id=home`；具备 `dashboard:view` 的管理员指向 `view/dashboard/index.html`，其他用户指向 `view/dashboard/home.html`） |
+| `siteInfo()` | — | `GET /site` → `{ site_name, announcement }`，需登录，所有已登录用户可读（站点名称与站点公告） |
+| `publicSiteInfo()` | — | `GET /site/public` → `{ site_name }`，无需登录（登录/初始化页显示站点名称） |
 
 ### 其他
 
@@ -584,7 +586,9 @@ layui.use(['echarts'], function () {
 | | `GET /api/admin/operation-logs`（`page/limit/username/action/result/start/end`） | `system:log:operation` |
 | 个人资料 | `POST /api/admin/me/update`（昵称/邮箱/头像） | `profile:update` |
 | | `POST /api/admin/me/password`（原密码 + 新密码，保留当前会话吊销其他会话） | `profile:password` |
-| 仪表盘 | `GET /api/admin/dashboard/stats`（用户/角色数、今日登录、近 7 日趋势、最近登录、站点公告） | `dashboard:view` |
+| 站点信息 | `GET /api/admin/site/public`（无需登录，仅返回站点名称，供登录/初始化页显示） | 无需权限 |
+| | `GET /api/admin/site`（需登录，返回 `{ site_name, announcement }`，所有已登录用户可读） | 登录即可，无需权限码 |
+| 仪表盘 | `GET /api/admin/dashboard/stats`（用户/角色数、今日登录、近 7 日趋势、最近登录；保留兼容字段 `site_name`/`announcement`，前端统一使用 `/api/admin/site`） | `dashboard:view` |
 | 系统设置 | `GET /api/admin/settings`、`POST /api/admin/settings/update`（白名单键 `site_name`/`site_announcement`/`page_size`） | `system:setting:view` / `system:setting:update` |
 | 危险操作 | `POST /api/admin/settings/danger/revoke-sessions`（强制全部下线，`keep_current` 可选） | `system:setting:danger:logout` |
 | | `POST /api/admin/settings/danger/cleanup`（清理过期会话与登录 Challenge） | `system:setting:danger:cleanup` |
@@ -592,7 +596,7 @@ layui.use(['echarts'], function () {
 
 **危险操作**：除权限码外服务端强制校验 `is_super === true`；前端执行时先确认操作选项，再弹出再次确认提示，确认后才提交请求（请求体不需要 `confirm`/`password` 字段，保留天数等参数仍按需传递）；全部危险操作与设置修改写入 `lula_admin_operation_log` 操作审计日志。
 
-**系统设置边界**：`lula_admin_setting` 仅保存白名单运行时业务参数（站点名称、仪表盘公告、默认分页大小）；数据库连接、端口、CORS、`session_ttl`、`init_token` 等启动配置仍由 `config/admin.json` 或环境变量管理；`config/pear.config.yml` 界面配置不纳入数据库设置。
+**系统设置边界**：`lula_admin_setting` 仅保存白名单运行时业务参数（站点名称：显示在后台顶栏/侧栏 logo 标题、浏览器标签与登录/初始化页顶部；站点公告：显示在所有登录用户首页顶部（管理员仪表盘与普通用户首页）；默认分页大小）；数据库连接、端口、CORS、`session_ttl`、`init_token` 等启动配置仍由 `config/admin.json` 或环境变量管理；`config/pear.config.yml` 界面配置不纳入数据库设置（站点名称优先于 `logo.title`，接口不可用时回退静态配置）。
 
 **数据库**：`lula/sql/admin.sql` 新增 `lula_admin_operation_log`、`lula_admin_setting` 两张表，并更新 RBAC 菜单/权限种子（系统管理菜单可见、新增仪表盘菜单与 `dashboard:view` 接口权限、新增系统设置菜单/权限码、写接口契约统一 POST、清理分析页/工作台/列表页面/扩展组件等演示菜单与权限、新增内置首页权限 `menu:home`、隐藏原仪表盘菜单 `menu:workspace:dashboard` 仅保留 `dashboard:view` 权限分组、operator 示例权限为通用首页与个人资料）。初版不提供增量升级脚本，重建数据库后重新导入即可。
 

@@ -2015,6 +2015,14 @@ do
   eq(#get_res.data.items, 3, 'setting service items count')
   eq(get_res.data.items[1].value, 'My Admin', 'setting service item value')
   eq(get_res.data.items[2].value, '', 'setting service default value')
+  local site_info_res = svc:site_info(super_ctx)
+  eq(site_info_res.code, 200, 'setting site_info ok')
+  eq(site_info_res.data.site_name, 'My Admin', 'setting site_info site_name')
+  eq(site_info_res.data.announcement, '', 'setting site_info default announcement')
+  local pub_info_res = svc:public_info()
+  eq(pub_info_res.code, 200, 'setting public_info ok')
+  eq(pub_info_res.data.site_name, 'My Admin', 'setting public_info site_name')
+  check(pub_info_res.data.announcement == nil, 'setting public_info hides announcement')
   eq(svc:update(super_ctx, { values = { unknown = 'x' } }).code, 400, 'setting service reject unknown key')
   eq(svc:update(super_ctx, { values = { page_size = 1000 } }).code, 400, 'setting service reject int range')
   eq(svc:update(super_ctx, { values = { page_size = 'bad' } }).code, 400, 'setting service reject int text')
@@ -2137,7 +2145,17 @@ end
 
 do
   -- 系统管理路由注册检查
-  local deps = make_api_deps()
+  local deps, calls, results = make_api_deps()
+  deps.settings = {
+    public_info = function ()
+      calls.site_public = (calls.site_public or 0) + 1
+      return Result.ok({ site_name = 'Demo' })
+    end,
+    site_info = function (_, user)
+      calls.site_user = user
+      return Result.ok({ site_name = 'Demo', announcement = 'hello' })
+    end,
+  }
   local server = new_server()
   Api.register(server, deps)
   local expect_paths = {
@@ -2149,7 +2167,8 @@ do
     '/api/admin/roles/delete', '/api/admin/roles/permissions',
     '/api/admin/permissions', '/api/admin/permissions/create', '/api/admin/permissions/update',
     '/api/admin/permissions/delete',
-    '/api/admin/login-logs', '/api/admin/operation-logs', '/api/admin/dashboard/stats',
+    '/api/admin/login-logs', '/api/admin/operation-logs',
+    '/api/admin/site', '/api/admin/site/public', '/api/admin/dashboard/stats',
     '/api/admin/settings', '/api/admin/settings/update',
     '/api/admin/settings/danger/revoke-sessions', '/api/admin/settings/danger/cleanup',
     '/api/admin/settings/danger/clear-logs',
@@ -2157,6 +2176,27 @@ do
   for i = 1, #expect_paths do
     check(server.map[expect_paths[i]] ~= nil, 'system api route registered: ' .. expect_paths[i])
   end
+
+  -- 站点公开信息: 无需登录, 仅返回站点名称
+  local pub_res = new_res()
+  server.map['/api/admin/site/public'](
+    new_req({ method = 'GET', path = '/api/admin/site/public' }), pub_res)
+  eq(pub_res.status, 200, 'site public api status')
+  eq(pub_res.body.data.site_name, 'Demo', 'site public api site_name')
+  check(pub_res.body.data.announcement == nil, 'site public api hides announcement')
+
+  -- 站点信息: 需登录, 所有已登录用户可读 (不要求权限码)
+  local site_unauth_res = new_res()
+  server.map['/api/admin/site'](
+    new_req({ method = 'GET', path = '/api/admin/site' }), site_unauth_res)
+  eq(site_unauth_res.status, 401, 'site api requires login')
+  results.auth_user = { id = 7, username = 'u', is_super = false, permission_set = { } }
+  local site_res = new_res()
+  server.map['/api/admin/site'](
+    new_req({ method = 'GET', path = '/api/admin/site' }), site_res)
+  eq(site_res.status, 200, 'site api status')
+  eq(site_res.body.data.site_name, 'Demo', 'site api site_name')
+  eq(site_res.body.data.announcement, 'hello', 'site api announcement')
 
   -- 仪表盘统计接口需要 dashboard:view 权限码 (不再登录即可访问)
   local Routes = require "admin.http.routes"

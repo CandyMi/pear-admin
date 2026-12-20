@@ -84,7 +84,7 @@
 		</div>
 		<!-- 依 赖 脚 本 -->
 		<script src="./component/layui/layui.js?v=2.13.9"></script>
-		<script src="./component/pear/pear.js?v=4.0.6"></script>
+		<script src="./component/pear/pear.js?v=4.0.7"></script>
 		<!-- 框 架 初 始 化 -->
 		<script>
 			layui.use(['admin', 'jquery', 'popup', 'auth', 'yaml'], function() {
@@ -98,12 +98,24 @@
 				var pageConfig = yaml.load("config/pear.config.yml") || {};
 				auth.setApiBase(pageConfig.api && pageConfig.api.base);
 
-				// 页面配置 + 当前用户可见菜单 (RBAC)
+				// 页面配置 + 当前用户可见菜单 (RBAC) + 站点信息 (站点名称对所有登录用户生效)
 				admin.setConfigurationProvider(function () {
-					return Promise.all([auth.me(), auth.menu()]).then(function (result) {
+					return Promise.all([
+						auth.me(),
+						auth.menu(),
+						// 旧后端可能没有 /site 接口, 失败时回退静态配置, 不阻塞页面渲染
+						auth.siteInfo().catch(function () { return null; })
+					]).then(function (result) {
 						var user = result[0].user || {};
 						var menus = result[1] || [];
+						var site = result[2] || {};
 						var config = yaml.load("config/pear.config.yml");
+						// 系统设置中的站点名称优先于 config/pear.config.yml 的 logo.title (转义后交给 logoRender 的 .html 渲染)
+						if (site.site_name) {
+							config.logo = config.logo || {};
+							config.logo.title = $('<div>').text(site.site_name).html();
+							document.title = site.site_name;
+						}
 						config.menu.async = false;
 						config.menu.data = menus;
 

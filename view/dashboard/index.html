@@ -159,12 +159,6 @@
 				$('#dashboardPage #statRoleTotal').text(data.role_total || 0);
 				$('#dashboardPage #statTodayOk').text(data.today_ok || 0);
 				$('#dashboardPage #statTodayFail').text(data.today_fail || 0);
-				if (data.announcement) {
-					$('#dashboardPage #dashboardNoticeText').text(data.announcement);
-					$('#dashboardPage #dashboardNotice').show();
-				} else {
-					$('#dashboardPage #dashboardNotice').hide();
-				}
 				renderTrend(data.daily || []);
 				renderRecent(data.recent || []);
 			}).catch(function (err) {
@@ -174,6 +168,22 @@
 			});
 		}
 
+		// 站点公告 (所有登录用户可读, 与普通用户首页共用 /site)
+		function loadNotice() {
+			auth.siteInfo().then(function (data) {
+				data = data || {};
+				if (data.announcement) {
+					$('#dashboardPage #dashboardNoticeText').text(data.announcement);
+					$('#dashboardPage #dashboardNotice').show();
+				} else {
+					$('#dashboardPage #dashboardNotice').hide();
+				}
+			}).catch(function () {
+				$('#dashboardPage #dashboardNotice').hide();
+			});
+		}
+
 		loadStats();
+		loadNotice();
 	});
 </script>

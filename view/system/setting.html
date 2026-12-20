@@ -109,8 +109,10 @@
 					(def.maxlength || 255) + '" value="' + util.escape(value) + '">';
 			}
 			var hint = '';
-			if (key === 'site_announcement') {
-				hint = '<div class="pear-form-tip" style="margin-left: 110px;">显示在仪表盘顶部，留空则不显示公告</div>';
+			if (key === 'site_name') {
+				hint = '<div class="pear-form-tip" style="margin-left: 110px;">显示在后台顶栏/侧栏 logo 标题、浏览器标签与登录/初始化页顶部；留空恢复默认站点名称</div>';
+			} else if (key === 'site_announcement') {
+				hint = '<div class="pear-form-tip" style="margin-left: 110px;">显示在所有登录用户首页顶部（管理员仪表盘与普通用户首页），留空则不显示公告</div>';
 			}
 			return '<div class="layui-form-item">' +
 				'<label class="layui-form-label">' + util.escape(item.remark || key) + '</label>' +
@@ -217,7 +219,18 @@
 				popup.warning('没有可保存的设置项');
 				return;
 			}
-			auth.post('/settings/update', { values: values }).then(function () {
+			auth.post('/settings/update', { values: values }).then(function (data) {
+				// 站点名称修改后立即同步顶栏/侧栏标题与浏览器标签 (公告在首页刷新后生效)
+				var newSiteName = '';
+				((data && data.items) || []).forEach(function (item) {
+					if (item.key === 'site_name') {
+						newSiteName = item.value || '';
+					}
+				});
+				if (values.site_name !== undefined && newSiteName) {
+					$('.layui-logo .title').text(newSiteName);
+					document.title = newSiteName;
+				}
 				popup.success('设置已保存');
 				loadSettings();
 			}).catch(function (err) {
