@@ -138,6 +138,17 @@
 	margin-top: 16px;
 }
 
+.pear-danger-option-group {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+}
+
+.pear-danger-option-group .layui-form-radio {
+	margin: 0;
+	padding-right: 0;
+}
+
 .pear-danger-option-label {
 	font-size: 13px;
 	margin-bottom: 8px;
@@ -232,6 +243,18 @@
 	.pear-danger-item {
 		flex-direction: column;
 		align-items: flex-start;
+	}
+
+	.pear-danger-dialog {
+		padding: 16px 16px 4px;
+	}
+
+	.pear-danger-confirm {
+		padding: 16px 16px 8px;
+	}
+
+	.pear-danger-option-group {
+		gap: 2px 10px;
 	}
 
 	.pear-table-toolbar {

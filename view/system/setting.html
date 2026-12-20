@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.7" />
 
 <div id="settingPage" class="pear-container pear-system-page">
 	<div id="settingNoPerm" class="layui-card" style="display: none;">
@@ -141,6 +141,12 @@
 			});
 		}
 
+		// 危险操作弹层宽度: 小屏(手机竖屏)按视口收缩, 避免固定宽度超出屏幕
+		function dangerDialogWidth(maxWidth) {
+			var viewport = $(window).width() || 0;
+			return Math.min(maxWidth, Math.max(280, viewport - 24)) + 'px';
+		}
+
 		// 危险操作两段确认: 第一步确认并填写选项, 弹出再次确认提示后提交
 		function openDangerConfirm(opt) {
 			var html = '<div class="pear-danger-dialog layui-form">' +
@@ -151,7 +157,7 @@
 			layer.open({
 				type: 1,
 				title: opt.title || '危险操作确认',
-				area: ['520px', 'auto'],
+				area: [dangerDialogWidth(520), 'auto'],
 				maxHeight: $(window).height() - 60,
 				content: html,
 				btn: ['确认执行', '取消'],
@@ -175,7 +181,7 @@
 					layer.open({
 						type: 1,
 						title: '再次确认',
-						area: ['400px', 'auto'],
+						area: [dangerDialogWidth(400), 'auto'],
 						shade: 0.5,
 						shadeClose: false,
 						content: confirmHtml,
@@ -276,11 +282,13 @@
 				desc: '将删除所选天数之前的登录日志；选择“全部删除”将清空全部登录日志，删除后不可恢复（操作日志不受影响）。',
 				extraHtml: '<div class="pear-danger-option">' +
 					'<div class="pear-danger-option-label">保留天数</div>' +
+					'<div class="pear-danger-option-group">' +
 					'<input type="radio" name="days" value="30" title="30 天">' +
 					'<input type="radio" name="days" value="90" title="90 天" checked>' +
 					'<input type="radio" name="days" value="180" title="180 天">' +
 					'<input type="radio" name="days" value="365" title="365 天">' +
 					'<input type="radio" name="days" value="all" title="全部删除">' +
+					'</div>' +
 					'<div class="pear-danger-hint" style="margin-top: 6px;">按所选天数保留最近登录日志</div>' +
 					'</div>',
 				url: '/settings/danger/clear-logs',

@@ -515,8 +515,35 @@ body,
 
 /** 主题面板 */
 .pearone-color .set-text {
-	height: 42px;
-	line-height: 42px;
+	height: auto;
+	line-height: 24px;
+	white-space: nowrap;
+}
+
+/* 主题面板开关项: 覆盖 layui 小屏 (≤450px) 对 .layui-form-item .layui-input-inline 的块级与左缩进样式,
+   避免手机上开关与文字标签错位换行 */
+.pearone-color .color-content .layui-form-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.pearone-color .color-content .layui-form-item .layui-input-inline {
+	display: inline-block;
+	float: none;
+	left: 0;
+	flex: none;
+	width: auto !important;
+	margin: 0 !important;
+}
+
+.pearone-color .color-content .layui-form-item .layui-form-switch {
+	margin-top: 0;
+}
+
+/* 去掉 layui clearfix 伪元素, 避免在 flex 行尾多占位置 */
+.pearone-color .color-content .layui-form-item:after {
+	display: none;
 }
 
 .pearone-color .color-title {
