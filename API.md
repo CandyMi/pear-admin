@@ -22,6 +22,7 @@ layui.use(['admin', 'popup'], function () {
 | `component/pear/module/button.js` | `button` | 按钮 Loading |
 | `component/pear/module/tools.js` | `tools` | 工具函数 |
 | `component/pear/module/editor.js` | `editor` | 富文本编辑器（wangEditor 5 封装，含主题适配与 textarea 同步） |
+| `component/pear/module/qrcode.js` | `qrcode` | 二维码生成（Canvas 渲染、中心 logo、PNG 下载） |
 | `component/pear/module/extends/popup.js` | `popup` | 轻提示（基于 `layer.msg`） |
 | `component/pear/module/extends/toast.js` | `toast` | iziToast 封装 |
 | `component/pear/module/extends/count.js` | `count` | 数字滚动动画 |
@@ -30,6 +31,7 @@ layui.use(['admin', 'popup'], function () {
 | `component/pear/module/extends/echarts.js` | `echarts` | ECharts（内注册了 `walden` 主题） |
 | `component/pear/module/extends/echartsTheme.js` | `echartsTheme` | `walden` 主题配置对象 |
 | `component/pear/module/extends/wangeditor.js` | `wangeditor` | wangEditor 5.1.23 富文本内核（UMD，仅末尾追加 Layui 注册） |
+| `component/pear/module/extends/qrcode.js` | `qrcodeCore` | qrcode-generator 2.0.4 二维码内核（UMD，仅末尾追加 Layui 注册） |
 
 ---
 
@@ -392,6 +394,62 @@ layui.use(['editor'], function () {
 ```
 
 示例页面：`view/component/editor.html`。
+
+---
+
+## qrcode
+
+二维码生成组件，基于 qrcode-generator 2.0.4 封装（内核 `component/pear/module/extends/qrcode.js`，样式由 `component/pear/css/module/qrcode.css` 提供并已在 `pear.css` 引入）。输出 Canvas 图片，始终保持白底黑码，暗色模式下同样可扫。
+
+### `qrcode.render(options)`
+
+返回实例对象。同一容器重复渲染会先销毁旧实例。
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `elem` | — | 必填，容器选择器或元素；渲染时会清空容器并插入 `<canvas>` |
+| `text` | `''` | 二维码内容（字符串，支持中文/emoji，按 UTF-8 编码）；超出当前纠错等级容量时抛出错误 |
+| `size` | `200` | 二维码显示边长（px），按 `devicePixelRatio`（限制 1~3）绘制高清 Canvas；窄屏下最大宽度 100% 自适应缩放 |
+| `level` | `'M'` | 纠错等级：`L` / `M` / `Q` / `H`；配合中心 logo 建议 `Q` 或 `H` |
+| `margin` | `4` | 静区模块数（四边留白，规范建议 ≥ 4） |
+| `fgColor` | `'#000000'` | 深色模块颜色 |
+| `bgColor` | `'#ffffff'` | 背景色（含静区与 logo 衬底），建议保持浅色保证可扫 |
+| `logo` | — | 中心 logo 图片地址（同源 URL 或 base64/DataURL） |
+| `logoSize` | `0.22` | logo 占画布边长的比例（限制 0.05~0.35），绘制时自动加背景色衬底 |
+| `logoCors` | `false` | 跨域 logo 是否设置 `crossOrigin="anonymous"`（需服务端允许 CORS，否则无法下载） |
+| `onLogoLoaded` | — | logo 加载完成回调 `function(instance)` |
+| `onLogoError` | — | logo 加载失败回调 `function(src, instance)`；未传时输出控制台警告，仍显示无 logo 的二维码 |
+
+### 实例方法
+
+| 方法 | 说明 |
+| --- | --- |
+| `update(text)` | 更新二维码内容并重新生成，返回实例；生成失败（内容过长）时抛错且保留旧二维码 |
+| `getCanvas()` | 获取当前 `<canvas>` 元素（销毁后返回 `null`） |
+| `toDataURL(type?, quality?)` | 导出图片 DataURL（默认 `image/png`）；logo 跨域污染画布时抛错 |
+| `download(filename?)` | 下载 PNG 图片，默认文件名 `qrcode.png`，返回实例 |
+| `destroy()` | 销毁实例并清空容器、移除 `pear-qrcode` 类 |
+
+`qrcode.destroy(elem)`：销毁指定容器上的二维码实例。
+
+```js
+layui.use(['qrcode'], function () {
+    var qr = layui.qrcode.render({
+        elem: '#qrcodeBox',
+        text: 'https://www.pearadmin.com',
+        size: 200,
+        level: 'M',
+        logo: '../../admin/images/logo.png',
+        logoSize: 0.22
+    });
+
+    qr.update('新的二维码内容');
+    qr.download('qrcode.png');
+    qr.destroy();
+});
+```
+
+示例页面：`view/component/qrcode.html`。
 
 ---
 

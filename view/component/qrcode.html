@@ -1,0 +1,144 @@
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+
+<div id="qrcodePage" class="pear-container pear-system-page">
+	<div class="layui-card">
+		<div class="layui-card-header">基础二维码</div>
+		<div class="layui-card-body">
+			<div class="pear-desc" style="margin-bottom: 12px;">基于 qrcode-generator 封装的 Layui 模块，支持内容实时更新、尺寸、纠错等级、静区、颜色、中心 logo 与图片下载；二维码始终白底黑码，暗色模式下同样可扫。</div>
+			<form class="layui-form" onsubmit="return false;">
+				<div class="layui-form-item" style="margin-bottom: 0;">
+					<label class="layui-form-label">二维码内容</label>
+					<div class="layui-input-inline" style="width: 360px;">
+						<input type="text" id="qrcodeTextInput" class="layui-input" value="https://www.pearadmin.com" placeholder="请输入二维码内容" autocomplete="off">
+					</div>
+					<button type="button" class="layui-btn" id="qrcodeUpdateBtn">生成二维码</button>
+					<button type="button" class="layui-btn layui-btn-normal" id="qrcodeDownloadBtn">下载 PNG</button>
+				</div>
+			</form>
+			<div id="qrcodeBasic" style="margin-top: 12px;"></div>
+		</div>
+	</div>
+
+	<div class="layui-card">
+		<div class="layui-card-header">样式与中心 logo</div>
+		<div class="layui-card-body">
+			<div class="pear-desc" style="margin-bottom: 12px;">使用中心 logo 时建议选择 Q/H 纠错等级；logo 需为同源图片或 base64，跨域图片需服务端允许 CORS 并设置 logoCors: true（否则无法下载）。</div>
+			<div class="layui-row layui-col-space16">
+				<div class="layui-col-xs12 layui-col-md4" style="margin-bottom: 12px;">
+					<div class="pear-desc" style="margin-bottom: 8px;">默认样式 (M 纠错)</div>
+					<div id="qrcodeDefault"></div>
+				</div>
+				<div class="layui-col-xs12 layui-col-md4" style="margin-bottom: 12px;">
+					<div class="pear-desc" style="margin-bottom: 8px;">高纠错 + 中心 logo (H)</div>
+					<div id="qrcodeLogo"></div>
+				</div>
+				<div class="layui-col-xs12 layui-col-md4" style="margin-bottom: 12px;">
+					<div class="pear-desc" style="margin-bottom: 8px;">自定义颜色 (Q, 静区 2)</div>
+					<div id="qrcodeColor"></div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="layui-card">
+		<div class="layui-card-header">使用示例</div>
+		<div class="layui-card-body">
+			<pre style="margin: 0; padding: 12px 16px; background: rgba(128,128,128,.08); border: 1px solid rgba(128,128,128,.2); border-radius: var(--global-border-radius); overflow-x: auto; font-size: 12px; line-height: 20px;"><code>layui.use(['qrcode'], function () {
+    var qr = layui.qrcode.render({
+        elem: '#qrcodeBox',
+        text: 'https://www.pearadmin.com',
+        size: 200,
+        level: 'M',
+        logo: '../../admin/images/logo.png',
+        logoSize: 0.22
+    });
+
+    qr.update('新的二维码内容');
+    qr.download('qrcode.png');
+    qr.destroy();
+});</code></pre>
+		</div>
+	</div>
+</div>
+
+<script>
+	layui.use(['jquery', 'popup', 'tools', 'qrcode'], function () {
+		var $ = layui.jquery,
+			popup = layui.popup,
+			tools = layui.tools,
+			qrcode = layui.qrcode;
+
+		var $page = $('#qrcodePage');
+
+		function getText() {
+			return $page.find('#qrcodeTextInput').val();
+		}
+
+		// 基础示例
+		var basic = qrcode.render({
+			elem: $page.find('#qrcodeBasic'),
+			text: getText(),
+			size: 220,
+			level: 'M'
+		});
+
+		// 输入内容实时更新 (防抖)
+		var updateText = tools.debounce(function () {
+			try {
+				basic.update(getText());
+			} catch (err) {
+				popup.warning(err.message);
+			}
+		}, 200);
+
+		$page.on('input', '#qrcodeTextInput', updateText);
+
+		$page.on('click', '#qrcodeUpdateBtn', function () {
+			try {
+				basic.update(getText());
+				popup.success('二维码已更新');
+			} catch (err) {
+				popup.warning(err.message);
+			}
+		});
+
+		$page.on('click', '#qrcodeDownloadBtn', function () {
+			try {
+				basic.download('qrcode.png');
+			} catch (err) {
+				popup.warning(err.message);
+			}
+		});
+
+		// 默认样式
+		qrcode.render({
+			elem: $page.find('#qrcodeDefault'),
+			text: 'https://www.pearadmin.com',
+			size: 180,
+			level: 'M'
+		});
+
+		// 高纠错 + 中心 logo
+		qrcode.render({
+			elem: $page.find('#qrcodeLogo'),
+			text: 'https://www.pearadmin.com',
+			size: 180,
+			level: 'H',
+			logo: '../../admin/images/logo.png',
+			logoSize: 0.22,
+			onLogoError: function () {
+				popup.warning('logo 加载失败，已显示无 logo 的二维码');
+			}
+		});
+
+		// 自定义颜色
+		qrcode.render({
+			elem: $page.find('#qrcodeColor'),
+			text: 'https://www.pearadmin.com',
+			size: 180,
+			level: 'Q',
+			fgColor: '#1677ff',
+			margin: 2
+		});
+	});
+</script>

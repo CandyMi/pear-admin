@@ -20,6 +20,7 @@ layui.config({
 	auth: "auth",
 	tools: "tools",
 	editor: "editor",
+	qrcode: "qrcode",
 	popup: "extends/popup",
 	count: "extends/count",
 	toast: "extends/toast",
@@ -27,5 +28,6 @@ layui.config({
 	echarts: "extends/echarts",
 	echartsTheme: "extends/echartsTheme",
 	yaml: "extends/yaml",
-	wangeditor: "extends/wangeditor"
+	wangeditor: "extends/wangeditor",
+	qrcodeCore: "extends/qrcode"
 }).use([], function () { });

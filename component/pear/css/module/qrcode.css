@@ -1,0 +1,31 @@
+/* 二维码组件样式 (二维码矩阵由 Canvas 绘制, 始终保持白底黑码以保证可扫描) */
+.pear-qrcode {
+	--pear-qrcode-size: 200px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 8px;
+	background: #ffffff;
+	border: 1px solid rgba(0, 0, 0, .06);
+	border-radius: var(--global-border-radius);
+	box-sizing: border-box;
+	max-width: 100%;
+}
+
+.pear-qrcode canvas {
+	display: block;
+	width: var(--pear-qrcode-size);
+	max-width: 100%;
+	height: auto;
+}
+
+.pear-qrcode *,
+.pear-qrcode *::before,
+.pear-qrcode *::after {
+	box-sizing: border-box;
+}
+
+/* 暗色模式 (仅调整容器边框, 二维码区域保持白底) */
+.pear-admin-dark .pear-qrcode {
+	border-color: rgba(255, 255, 255, .12);
+}
