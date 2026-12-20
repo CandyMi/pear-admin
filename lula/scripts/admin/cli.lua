@@ -39,7 +39,7 @@ local Path = require 'cli.path'
 local Fs = require 'cli.fs'
 local Env = require 'cli.env'
 
-local COMMANDS = { 'init', 'sync', 'link', 'web', 'test', 'run', 'doctor' }
+local COMMANDS = { 'init', 'sync', 'link', 'web', 'sql', 'test', 'run', 'doctor' }
 
 local function fail(msg, code)
   io.stderr:write('[lula_admin cli] ' .. tostring(msg) .. '\n')

@@ -48,7 +48,7 @@ end
 
 -- ── 1. 模块加载与 args 解析 ─────────────────────────────────────────────
 do
-  for _, name in ipairs({ 'cli.args', 'cli.path', 'cli.fs', 'cli.env' }) do
+  for _, name in ipairs({ 'cli.args', 'cli.path', 'cli.fs', 'cli.env', 'cli.sql' }) do
     local ok, mod = pcall(require, name)
     check(ok and mod ~= nil, 'require ' .. name .. ': ' .. tostring(mod))
   end
@@ -111,6 +111,27 @@ do
   eq(origins[1], 'http://127.0.0.1:8000', 'run: parse_origins first')
   eq(origins[2], 'http://localhost:8000', 'run: parse_origins second')
   check(not pcall(Run.parse_origins, 'http://localhost:8000/'), 'run: parse_origins rejects invalid')
+
+  local Sql = require 'cli.sql'
+  eq(Sql.quote_identifier('lula_admin'), '`lula_admin`', 'sql: quote identifier')
+  eq(Sql.quote_identifier('a`b'), '`a``b`', 'sql: quote identifier escapes backtick')
+  local sql_text = [[
+-- 整行注释; 不应被拆分
+CREATE DATABASE IF NOT EXISTS `lula_admin`
+  DEFAULT CHARACTER SET utf8mb4;
+USE `lula_admin`;
+CREATE TABLE t (id INT, note VARCHAR(32) DEFAULT 'a;b', `x;y` INT);
+INSERT INTO t VALUES (1, 'it''s ok');
+-- 末尾注释
+]]
+  local stmts = Sql.split_sql(sql_text)
+  eq(#stmts, 4, 'sql: split statement count')
+  eq(stmts[1], 'CREATE DATABASE IF NOT EXISTS `lula_admin`\n  DEFAULT CHARACTER SET utf8mb4',
+    'sql: skip full-line comment')
+  check(stmts[3]:find("'a;b'", 1, true) ~= nil, 'sql: keep semicolon in string')
+  check(stmts[3]:find('`x;y`', 1, true) ~= nil, 'sql: keep semicolon in backtick')
+  eq(#Sql.split_sql(''), 0, 'sql: empty input')
+  eq(#Sql.split_sql('-- only comment\n'), 0, 'sql: comment-only input')
 
   local help = Args.render_help('sync', {
     summary = '测试摘要',
