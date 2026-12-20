@@ -20,6 +20,7 @@ Pear Admin Layui 4.x —— 基于 Layui + jQuery 的开箱即用后台管理前
 - 同步 admin 源码（白名单复制）：`cd <runtime> && ./lula scripts/admin/cli.lua sync --src <repo>/lula`
 - 开发期链接 admin 源码（仅 POSIX；Windows 用 sync）：`cd <runtime> && ./lula scripts/admin/cli.lua link --src <repo>/lula`
 - 同步前端资源到 `<runtime>/web`：`cd <runtime> && ./lula scripts/admin/cli.lua web --src <repo>`
+- 导入数据库（建库/建表/种子数据，使用 `config/admin.json` 的数据库配置；默认 `<runtime>/sql/admin.sql`，可 `--file FILE`）：`cd <runtime> && ./lula scripts/admin/cli.lua sql`
 - 后台回归测试（无需 MySQL）：`cd <runtime> && ./lula scripts/admin/cli.lua test`
 - 启动后台服务：`cd <runtime> && ./lula scripts/admin/cli.lua run`（兼容入口 `scripts/admin/httpd.lua`；生产用 `pm2 start ecosystem.config.js`，该文件由 `sync`/`init`/`link` 同步到 runtime 根）
 - 检查 runtime 完整性：`cd <runtime> && ./lula scripts/admin/cli.lua doctor`
@@ -28,20 +29,20 @@ Pear Admin Layui 4.x —— 基于 Layui + jQuery 的开箱即用后台管理前
 ## Architecture
 
 - `component/pear/pear.js`：Layui 模块注册入口，`layui.config().extend()` 映射各模块，版本号在 `version` 字段。
-- `component/pear/module/admin.js`：总控模块。读取配置 → 依次渲染 logo、菜单、菜单搜索、页体（page 或 tabPage）、消息中心、主题；暴露 `render` / `setConfigurationPath` / `setConfigurationProvider` / `getConfiguration` / `logout`，实例挂在 `window.PearAdmin`。
-- `component/pear/module/menu.js`：侧边菜单渲染与交互（同步/异步数据，数据源 `admin/data/menu.json`，支持 `openType`：`_component` AJAX 加载片段、`_iframe`、`_layer` 弹层）。
+- `component/pear/module/admin.js`：总控模块。读取配置 → 依次渲染 logo、菜单、菜单搜索、页体（page 或 tabPage）、消息中心、主题；暴露 `render` / `setConfigurationPath` / `setConfigurationProvider` / `getConfiguration` / `logout`，实例挂在 `window.PearAdmin`。主题与布局设置按登录用户隔离保存在 `localStorage`（`lula-admin:theme:u<用户ID>:<key>`，基于 `auth.currentUser()` 的用户 id；未获取到用户时使用 `guest` 作用域），注销后切换账号互不影响。
+- `component/pear/module/menu.js`：侧边菜单渲染与交互（支持同步/异步数据；在线菜单由 `index.html` 调用 `auth.menu()` 获取 `GET /api/admin/menu` 按角色权限返回的数据后注入，静态 `data` 仅用于无后端静态模式；支持 `openType`：`_component` AJAX 加载片段、`_iframe`、`_layer` 弹层）。
 - `component/pear/module/page.js` / `tabPage.js`：视图内容区。单页模式用 `page`，多标签页模式用 `tabPage`（`tab.enable` 控制；支持 session 记忆、preload、最大数量限制、右键/下拉关闭操作）。
 - 其他模块：`auth.js`（后台认证与同源请求公共接口，对接 `/api/admin/*`：初始化/登录/登出/`me`/菜单，供 `init.html`、`login.html`、`index.html` 等业务页面调用）、`menuSearch.js`（菜单搜索）、`messageCenter.js`（站内消息）、`fullscreen.js`（全屏）、`button.js`（按钮 loading 动画）、`tools.js`（debounce、imageToBase64）；第三方库封装在 `module/extends/`（`yaml`、`toast`、`popup`、`nprogress`、`echarts`、`echartsTheme`、`count`）。
 - 样式：`admin/css/`（框架样式，含 `variables.css` 主题变量与 `admin.dark.css` 暗色模式）、`component/pear/css/`（Pear 组件样式）。
 - 示例页面：`view/` 下为 HTML 片段（非完整文档），由 `page`/`tabPage` 通过 AJAX 注入 `#content` 对应的 `.pear-page-content`。
-- 后台（lula_admin）：`lula/lualib/admin/` 按 `core/`、`repo/`、`auth/`、`menu/`、`http/` 分层（`init.lua` 为组合根）；`lula/scripts/admin/cli.lua` 是跨平台脚手架/运维 CLI（`cli/` 下的 `init`/`sync`/`link`/`web`/`test`/`run`/`doctor` 子命令），`httpd.lua` 为兼容启动入口；`lula/config/admin.example.json` 为运行配置示例；`lula/sql/admin.sql` 为 MySQL 表结构与种子数据（同步到 runtime 后手动导入）；`lula/ecosystem.config.js` 为 PM2 配置（同步到 runtime 根，按 runtime 解析 `cwd`/配置/日志路径）；详见 `lula/README.md`。
+- 后台（lula_admin）：`lula/lualib/admin/` 按 `core/`、`repo/`、`auth/`、`menu/`、`http/` 分层（`init.lua` 为组合根）；`lula/scripts/admin/cli.lua` 是跨平台脚手架/运维 CLI（`cli/` 下的 `init`/`sync`/`link`/`web`/`sql`/`test`/`run`/`doctor` 子命令），`httpd.lua` 为兼容启动入口；`lula/config/admin.example.json` 为运行配置示例；`lula/sql/admin.sql` 为 MySQL 表结构与种子数据（同步到 runtime 后手动导入）；`lula/ecosystem.config.js` 为 PM2 配置（同步到 runtime 根，按 runtime 解析 `cwd`/配置/日志路径）；详见 `lula/README.md`。
 
 ## Conventions
 
 - 新模块遵循 Layui 模块格式：`layui.define(['jquery', ...], function (exports) { "use strict"; ... exports('模块名', ...); })`，并在 `pear.js` 的 `extend()` 中注册。
 - 弹层/提示统一使用 `popup`（`extends/popup.js`）或 `layer`，避免引入新库。
 - `view/*.html` 只写页面片段（外层容器如 `.pear-container`），不写 `<html>/<head>/<body>`；页面专属脚本以 `layui.use([...])` 内联在片段底部。
-- 菜单项通过 `id` 关联标签页（`tab.index.id` 建议与首页菜单 id 一致），新增菜单改 `admin/data/menu.json`。
+- 菜单项通过 `id` 关联标签页（`tab.index.id` 与固定首页节点 id `home` 一致）；菜单由后端 `GET /api/admin/menu` 按角色权限返回，首项固定为首页节点（管理员按 `dashboard:view` 指向 `view/dashboard/index.html`，其他用户指向 `view/dashboard/home.html`）；`menu:home` 为内置必选权限（创建角色自动绑定且不可取消），新增/调整业务菜单在权限管理或 `lula/sql/admin.sql` 种子中维护。
 - 配置同时维护 `config/pear.config.yml` 与 `config/pear.config.json` 时保持字段一致。
 - 代码风格：Tab 缩进；中文注释；CSS 组件类以 `pear-` 前缀、模块样式文件名与模块同名（如 `component/pear/css/module/tabPage.css`）。
 - 不要破坏现有模块公共 API 签名（如 `admin.js` 的 `logout` 返回 Promise）。
@@ -63,7 +64,7 @@ Pear Admin Layui 4.x —— 基于 Layui + jQuery 的开箱即用后台管理前
 - 分支：开发与 PR 均面向 `main` 分支，不同需求分开提交/开 PR。
 - 提交信息格式：`<type>(<scope>): <简述>`，使用简洁中文描述改动。
   - `type`：`feat`（新功能）、`fix`（修复）、`perf`（性能/体验优化）、`docs`（文档）、`style`（样式/格式）、`refactor`（重构）、`chore`（构建/杂项）。
-  - `scope`：模块或目录名，如 `admin`、`menu`、`tabPage`、`page`、`menuSearch`、`view/console`；范围明确时可省略。
+  - `scope`：模块或目录名，如 `admin`、`menu`、`tabPage`、`page`、`menuSearch`、`view/system`；范围明确时可省略。
   - 示例：`fix(tabPage): 修复 _iframe 标签页刷新无效`、`feat(menuSearch): 支持键盘上下选择`、`docs: 补充 API.md 使用说明`。
 - 一次提交只做一件事；禁止使用 `update`、`修改`、`fix bug` 等无法说明改动的信息。
 - 合并提交保留 Gitee PR 自动生成的格式（如 `!153 xxx Merge pull request !153 from xxx/main`），不要手动改写。

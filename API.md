@@ -33,7 +33,7 @@ layui.use(['admin', 'popup'], function () {
 
 ## auth
 
-后台认证与同源请求公共接口，单例，`layui.auth`。后端 API 默认前缀 `/api/admin`（可通过 `config/pear.config.yml` 的 `api.base` 配置，或调用 `setApiBase(base)` 覆盖），响应 `{ code, success, msg, data }`；除显式标记外，401 会自动清空标签缓存并跳转 `/login.html?redirect=<当前地址>`。跨源请求会自动携带 Cookie（`withCredentials: true`），后端需配置 CORS 与可信 Origin。
+后台认证与同源请求公共接口，单例，`layui.auth`。后端 API 默认前缀 `/api/admin`（可通过 `config/pear.config.yml` 的 `api.base` 配置，或调用 `setApiBase(base)` 覆盖），响应 `{ code, success, msg, data }`；除显式标记外，401 会清空标签缓存，弹出“登录已过期”提示窗（遮罩禁止当前页面操作，倒计时 3 秒）后跳转 `/login.html?redirect=<当前地址>`。跨源请求会自动携带 Cookie（`withCredentials: true`），后端需配置 CORS 与可信 Origin。
 
 ### 请求方法
 
@@ -53,16 +53,20 @@ layui.use(['admin', 'popup'], function () {
 | `login(payload)` | `{ username, password, nonce }` | `POST /login`，成功后后端下发 HttpOnly 会话 Cookie |
 | `logout()` | — | `POST /logout`，注销当前会话（失败也由调用方自行清理并跳转） |
 | `me()` | — | `GET /me` → `{ user: { id, username, nickname, avatar, email, roles, permissions, is_super } }` |
-| `menu()` | — | `GET /menu` → 当前用户 RBAC 可见菜单数组（兼容 `menu.json` 结构） |
+| `menu()` | — | `GET /menu` → 当前用户 RBAC 可见菜单数组（首项固定为内置首页节点 `id=home`；具备 `dashboard:view` 的管理员指向 `view/dashboard/index.html`，其他用户指向 `view/dashboard/home.html`） |
 
 ### 其他
 
 | 方法 | 说明 |
 | --- | --- |
+| `currentUser()` | 返回已缓存的当前用户信息（调用 `me()` 成功后可用；未加载时为 `null`） |
+| `hasPerm(code)` | 是否具备指定权限码；超管恒为 `true`；依赖 `me()` 缓存 |
+| `hasAnyPerm(codes)` | 是否具备任一权限码 |
+| `clearCurrentUser()` | 清除缓存的当前用户信息 |
 | `setApiBase(base)` | 设置后端接口基础前缀；空/缺省恢复 `/api/admin`，自动去除末尾斜杠，返回生效值 |
 | `getApiBase()` | 返回当前后端接口基础前缀 |
 | `resolveRedirect(raw?)` | 解析登录后跳转地址，仅允许同源相对路径（禁止 `//`、`/\`、`login.html`/`init.html`） |
-| `redirectToLogin()` | 主动跳转登录页（带当前地址作为 `redirect`，同一页面只跳一次） |
+| `redirectToLogin()` | 主动处理登录失效：清空标签缓存，弹出“登录已过期”提示窗并禁止当前页面操作，3 秒后跳转登录页（带当前地址作为 `redirect`，同一页面只跳一次） |
 
 ```js
 layui.use(['auth'], function () {
@@ -121,10 +125,10 @@ admin.logout(function () {
 
 | 方法 | 参数 | 说明 |
 | --- | --- | --- |
-| `themeRender(option)` | 配置对象 | 读取/写入 localStorage 并应用全部主题设置 |
-| `changeTheme()` | — | 从 `localStorage["theme-color-color"]` 应用主色 CSS 变量 `--global-primary-color` |
-| `menuSkin(theme)` | `'dark-theme' \| 'light-theme'` | 侧边菜单主题 |
-| `headerSkin(theme)` | `'dark-theme' \| 'light-theme' \| 'auto-theme'` | 顶部主题 |
+| `themeRender(option)` | 配置对象 | 按当前登录用户作用域读取/写入 localStorage（`lula-admin:theme:<用户作用域>:<key>`）并应用全部主题/布局设置；未获取到当前用户时使用 `guest` 作用域 |
+| `changeTheme()` | — | 从当前登录用户作用域的 `theme-color-color` 应用主色 CSS 变量 `--global-primary-color` |
+| `menuSkin(theme)` | `'dark-theme' \| 'light-theme' \| 'primary-theme' \| 'navy-theme'` | 侧边菜单风格（深色 / 浅色 / 品牌色 / 藏青），同步写入 `data-menu-theme` 变量属性 |
+| `headerSkin(theme)` | `'dark-theme' \| 'light-theme' \| 'auto-theme' \| 'side-theme'` | 顶部主题（深色 / 浅色 / 品牌色 / 跟随侧栏），同步写入 `data-header-theme` 变量属性 |
 | `bannerSkin(theme)` | `boolean \| 'true'` | 通栏布局 |
 | `switchTheme(checked)` | `boolean \| 'true'` | 暗色模式（`.pear-admin-dark`） |
 | `footer(footer)` | `boolean \| 'true'` | 显示/隐藏页脚并调整内容区高度 |
@@ -136,10 +140,12 @@ admin.logout(function () {
 ### 配置对象主要字段（`pear.config.yml` / `.json`）
 
 - `logo`: `{ title, image }`
-- `menu`: `{ data, method, accordion, collapse, control, controlWidth, select, async }`
+- `menu`: `{ data, method, accordion, collapse, control, controlWidth, select, async }`（`data` 默认留空，`index.html` 通过 `auth.menu()` 读取 `/api/admin/menu` 按角色返回的菜单后注入；`async: false`）
 - `tab`: `{ enable, keepState, session, preload, max, index: { id, href, title } }`
-- `theme`: `{ defaultColor, defaultMenu, defaultHeader, allowCustom, banner, dark }`
-- `colors`: `[{ id, color, second }]`
+- `theme`: `{ defaultColor, defaultMenu, defaultHeader, allowCustom, banner, dark }`（`defaultMenu` 支持 `dark-theme`/`light-theme`/`primary-theme`/`navy-theme`；`defaultHeader` 支持 `light-theme`/`dark-theme`/`auto-theme`/`side-theme`；夜间模式开启时暗色优先，菜单/顶栏统一暗色并使用白色文字/图标，`auto-theme` 品牌色顶栏保留；关闭夜间模式时菜单风格与顶栏风格按各自选择独立生效）
+- 主题/布局设置按登录用户隔离保存在浏览器 `localStorage`（键为 `lula-admin:theme:u<用户ID>:<key>`，例如 `theme-color`、`theme-menu`、`theme-header`、`theme-banner`、`dark`、`muilt-tab`、`control`、`footer`、`auto-head`、`theme-color-color`、`theme-color-second`）；注销后切换账号各自读取自己的设置，首次登录无记录时使用本配置默认值。旧的全局主题键不再读取
+- `colors`: `[{ id, name?, color, second }]`（`name` 为可选颜色名称，用于色块提示；`second` 为浅色底色）
+- 主题色对比度衍生变量：`changeTheme()` 会按当前主题色计算并写入 `--global-primary-contrast`（主色背景上的文字色，白或 `#1f1f1f`）、`--global-primary-text`（浅色背景上的主色文字，必要时自动加深到 4.5:1 对比度）、`--global-primary-light`（深色背景上的主色文字，必要时自动提亮到 4.5:1 对比度）、`--global-primary-tint` / `--global-primary-hover`（品牌色背景上的选中/悬停叠加色，按文字深浅自动选加深或提亮，保证对比度不下降），按钮、开关、分页、日期、菜单选中态、品牌色菜单/顶栏等文字均使用这些变量。
 - `other`: `{ keepLoad, autoHead, footer }`
 - `header`: `{ message }`
 
@@ -324,6 +330,7 @@ button.load({ elem: '.login', time: 1500, done: function () { /* ... */ } });
 | --- | --- | --- |
 | `debounce(fn, time)` | `fn: (...args) => any`, `time: ms` | 返回防抖函数 |
 | `imageToBase64(img)` | `img: HTMLImageElement` | 返回图片的 base64 dataURL |
+| `formatDateTime(value, fallback?)` | `value`: 后端 UTC 时间字符串；`fallback`: 空值占位（默认 `'-'`） | 转换为本地时间字符串 `YYYY-MM-DD HH:mm:ss` |
 
 ---
 
@@ -432,3 +439,44 @@ layui.use(['echarts'], function () {
     window.addEventListener('resize', function () { chart.resize(); });
 });
 ```
+
+---
+
+## 后端管理接口（lula/lualib/admin）
+
+后端接口前缀 `/api/admin`，统一响应 `{ code, success, msg, data }`，除 `init`/`login-init`/`login`/`logout` 外均需登录，并按 RBAC 权限码校验（超管 `is_super=true` 直接放行，无权限返回 403）。
+
+**约定**：查询接口一律 `GET`（筛选/分页走 query string），写操作统一 `POST` + JSON 请求体（与 `http/security.lua` 的 POST 来源校验 `X-Requested-With` / Origin 白名单一致）。列表接口返回 `{ list, total, page, limit }`。
+
+| 模块 | 接口 | 权限码 |
+| --- | --- | --- |
+| 用户管理 | `GET /api/admin/users`（`page/limit/keyword/status/role_id`） | `system:user:list` |
+| | `POST /api/admin/users/create` | `system:user:create` |
+| | `POST /api/admin/users/update` | `system:user:update` |
+| | `POST /api/admin/users/delete` | `system:user:delete` |
+| | `POST /api/admin/users/status`（启禁用，吊销会话） | `system:user:status` |
+| | `POST /api/admin/users/password`（重置密码，吊销会话） | `system:user:password` |
+| | `POST /api/admin/users/roles`（分配角色） | `system:user:roles` |
+| 角色管理 | `GET /api/admin/roles`（同时允许 `system:user:list`/`system:user:roles` 读取下拉） | `system:role:list` |
+| | `POST /api/admin/roles/create`、`/update`、`/delete`、`/permissions` | `system:role:create/update/delete/permissions` |
+| 权限管理 | `GET /api/admin/permissions`（返回 `{ tree, list }`，同时允许 `system:role:permissions`） | `system:permission:list` |
+| | `POST /api/admin/permissions/create`、`/update`、`/delete` | `system:permission:create/update/delete` |
+| 日志管理 | `GET /api/admin/login-logs`（`page/limit/username/result/ip/start/end`） | `system:log:list` |
+| | `GET /api/admin/operation-logs`（`page/limit/username/action/result/start/end`） | `system:log:operation` |
+| 个人资料 | `POST /api/admin/me/update`（昵称/邮箱/头像） | `profile:update` |
+| | `POST /api/admin/me/password`（原密码 + 新密码，保留当前会话吊销其他会话） | `profile:password` |
+| 仪表盘 | `GET /api/admin/dashboard/stats`（用户/角色数、今日登录、近 7 日趋势、最近登录、站点公告） | `dashboard:view` |
+| 系统设置 | `GET /api/admin/settings`、`POST /api/admin/settings/update`（白名单键 `site_name`/`site_announcement`/`page_size`） | `system:setting:view` / `system:setting:update` |
+| 危险操作 | `POST /api/admin/settings/danger/revoke-sessions`（强制全部下线，`keep_current` 可选） | `system:setting:danger:logout` |
+| | `POST /api/admin/settings/danger/cleanup`（清理过期会话与登录 Challenge） | `system:setting:danger:cleanup` |
+| | `POST /api/admin/settings/danger/clear-logs`（清理 N 天前登录日志，`days` 7-3650，默认 90） | `system:setting:danger:log` |
+
+**危险操作**：除权限码外服务端强制校验 `is_super === true`；前端执行时先确认操作选项，再弹出再次确认提示，确认后才提交请求（请求体不需要 `confirm`/`password` 字段，保留天数等参数仍按需传递）；全部危险操作与设置修改写入 `lula_admin_operation_log` 操作审计日志。
+
+**系统设置边界**：`lula_admin_setting` 仅保存白名单运行时业务参数（站点名称、仪表盘公告、默认分页大小）；数据库连接、端口、CORS、`session_ttl`、`init_token` 等启动配置仍由 `config/admin.json` 或环境变量管理；`config/pear.config.yml` 界面配置不纳入数据库设置。
+
+**数据库**：`lula/sql/admin.sql` 新增 `lula_admin_operation_log`、`lula_admin_setting` 两张表，并更新 RBAC 菜单/权限种子（系统管理菜单可见、新增仪表盘菜单与 `dashboard:view` 接口权限、新增系统设置菜单/权限码、写接口契约统一 POST、清理分析页/工作台/列表页面/扩展组件等演示菜单与权限、新增内置首页权限 `menu:home`、隐藏原仪表盘菜单 `menu:workspace:dashboard` 仅保留 `dashboard:view` 权限分组、operator 示例权限为通用首页与个人资料）。初版不提供增量升级脚本，重建数据库后重新导入即可。
+
+**菜单数据**：不再维护静态 `admin/data/menu.json`；菜单由 `GET /api/admin/menu` 按当前用户角色权限返回，首项固定为内置首页节点（`id=home`：具备 `dashboard:view` 的管理员指向 `view/dashboard/index.html`，其他用户指向 `view/dashboard/home.html`）；`admin/data/menu.json` 旧路径由服务端返回 403（防止未登录读取全量菜单）。`menu:home` 为内置必选权限：创建角色时自动绑定、分配角色权限时不可取消，权限管理页也不可编辑/删除。新增/调整业务菜单请在权限管理中维护，或修改 `lula/sql/admin.sql` 种子后重新导入。
+
+**首页**：`config/pear.config.yml` / `.json` 的 `tab.index` 默认为 `home` / `view/dashboard/home.html`；`index.html` 读取后端固定首页节点后按其 `href/title` 打开首页（管理员为仪表盘 `view/dashboard/index.html`，普通用户为通用首页 `view/dashboard/home.html`），不再回退到第一个可见业务页面或 403。

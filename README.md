@@ -34,9 +34,10 @@ cd <runtime>
 # 1. 安装 admin 业务文件、配置示例、SQL 脚本、测试、PM2 配置与前端静态资源
 ./lula scripts/admin/cli.lua init --runtime . --src <repo>/lula --web <repo>
 
-# 2. 在 MySQL 中导入 <runtime>/sql/admin.sql（同步自 <repo>/lula/sql/admin.sql，默认库名 lula_admin）
+# 2. 复制 config/admin.example.json 为 config/admin.json，填写 db 与 init_token
 
-# 3. 复制 config/admin.example.json 为 config/admin.json，填写 db 与 init_token
+# 3. 导入数据库（建库、建表与种子数据；使用 config/admin.json 的 db 配置）
+./lula scripts/admin/cli.lua sql
 
 # 4. 检查并启动
 ./lula scripts/admin/cli.lua doctor
@@ -78,6 +79,7 @@ cd <runtime>
 ./lula scripts/admin/cli.lua sync --src <repo>/lula   # 同步 admin 源码（白名单复制）
 ./lula scripts/admin/cli.lua link --src <repo>/lula   # 开发期链接源码（仅 POSIX；Windows 用 sync）
 ./lula scripts/admin/cli.lua web --src <repo>         # 同步前端静态资源到 web/
+./lula scripts/admin/cli.lua sql                     # 导入 admin.sql（建库/建表/种子，使用 config/admin.json 的 db 配置）
 ./lula scripts/admin/cli.lua test                     # 回归测试（无需 MySQL）
 ./lula scripts/admin/cli.lua doctor                   # 检查 runtime 完整性
 ./lula scripts/admin/cli.lua run                      # 启动服务（可选 --static-ttl <秒> 设置静态文件 Expires 缓存）
