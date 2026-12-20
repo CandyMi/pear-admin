@@ -2,8 +2,37 @@
 
     /* 主题颜色 */
     --global-primary-color: #16baaa;
+    /* 主题色衍生文字色 (由 admin.js changeTheme 按对比度动态计算) */
+    --global-primary-contrast: #1f1f1f;
+    --global-primary-text: #108479;
+    --global-primary-light: #16baaa;
+    /* 品牌色背景上的选中/悬停叠加色 (由 admin.js 按深浅自动选黑/白透明) */
+    --global-primary-tint: rgba(255, 255, 255, .16);
+    --global-primary-hover: rgba(255, 255, 255, .08);
 
     /** 圆角度数 */
     --global-border-radius: 4px;
-    
+
+    /* 侧边菜单默认配色 (深色, 具体风格见 admin.css 的 data-menu-theme) */
+    --menu-bg: #28333E;
+    --menu-sub-bg: rgba(0, 0, 0, .28);
+    --menu-logo-bg: #28333E;
+    --menu-logo-text: var(--global-primary-light);
+    --menu-text: rgba(255, 255, 255, .72);
+    --menu-text-hover: #ffffff;
+    --menu-text-active: #ffffff;
+    --menu-strong-text: #ffffff;
+    --menu-hover-bg: rgba(0, 0, 0, .16);
+    --menu-active-bg: var(--global-primary-color);
+    --menu-active-text: var(--global-primary-contrast);
+    --menu-border: rgba(0, 0, 0, .12);
+
+    /* 顶部导航默认配色 (浅色, 具体风格见 admin.css 的 data-header-theme) */
+    --header-bg: #ffffff;
+    --header-text: #333333;
+    --header-hover-bg: rgba(0, 0, 0, .04);
+    --header-border: rgba(0, 0, 0, .08);
+    --header-logo-bg: #ffffff;
+    --header-logo-text: var(--global-primary-text);
+
 }

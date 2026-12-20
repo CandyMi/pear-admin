@@ -7,7 +7,7 @@ window.rootPath = (function (src) {
 
 layui.config({
 	base: rootPath + "module/",
-	version: "4.0.3"
+	version: "4.0.6"
 }).extend({
 	admin: "admin",
 	page: "page",

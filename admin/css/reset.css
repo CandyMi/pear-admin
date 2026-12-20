@@ -14,16 +14,24 @@
     border-color: var(--global-primary-color);
 }
 
+.layui-form-onswitch > div {
+    color: var(--global-primary-contrast) !important;
+}
+
+.layui-form-onswitch > i {
+    background-color: var(--global-primary-contrast);
+}
+
 .layui-form-radio:hover>*,
 .layui-form-radioed>i,
 .layui-form-radioed {
-    color: var(--global-primary-color) !important;
+    color: var(--global-primary-text) !important;
 }
 
 .layui-form-checked[lay-skin=primary]>i {
     border-color: var(--global-primary-color) !important;
     background-color: var(--global-primary-color);
-    color: #fff;
+    color: var(--global-primary-contrast);
 }
 
 .layui-form-checkbox[lay-skin=primary]>.layui-icon-indeterminate,
@@ -37,6 +45,10 @@
 
 .layui-btn {
     background-color: var(--global-primary-color);
+}
+
+.layui-btn:not(.layui-btn-normal):not(.layui-btn-danger):not(.layui-btn-warm):not(.layui-btn-primary):not(.layui-btn-disabled) {
+    color: var(--global-primary-contrast);
 }
 
 .layui-btn.layui-btn-primary:hover {
@@ -65,7 +77,7 @@
 }
 
 .layui-timeline-axis {
-    color: var(--global-primary-color);
+    color: var(--global-primary-text);
 }
 
 .layui-table-checked {
@@ -78,7 +90,7 @@
 }
 
 .layui-form-select dl dd.layui-this {
-    color: var(--global-primary-color);
+    color: var(--global-primary-text);
 }
 
 .layui-input-wrap .layui-input:focus+.layui-input-split {
@@ -89,12 +101,20 @@
     background-color: var(--global-primary-color);
 }
 
+.layui-form-checkbox:not([lay-skin=primary]).layui-form-checked > div {
+    color: var(--global-primary-contrast);
+}
+
 .layui-form-checked:hover>i, .layui-form-checked>i {
-    color: var(--global-primary-color);
+    color: var(--global-primary-text);
 }
 
 .layui-laypage .layui-laypage-curr .layui-laypage-em {
     background-color: var(--global-primary-color);
+}
+
+.layui-laypage .layui-laypage-curr em {
+    color: var(--global-primary-contrast) !important;
 }
 
 .layui-laypage input:active {
@@ -102,7 +122,7 @@
 }
 
 .layui-laypage a:hover {
-    color: var(--global-primary-color);
+    color: var(--global-primary-text);
 }
 
 .layui-laypage input:focus, .layui-laypage select:focus {
@@ -111,18 +131,19 @@
 
 .layui-laydate .layui-this, .layui-laydate .layui-this>div {
     background-color: var(--global-primary-color) !important;
+    color: var(--global-primary-contrast) !important;
 }
 
 .layui-laydate-header i:hover, .layui-laydate-header span:hover {
-    color: var(--global-primary-color);
+    color: var(--global-primary-text);
 }
 
 .layui-laydate-footer span:hover {
-    color: var(--global-primary-color);
+    color: var(--global-primary-text);
 }
 
 .layui-tab-brief>.layui-tab-title .layui-this {
-    color: var(--global-primary-color);
+    color: var(--global-primary-text);
 }
 
 .layui-tab-brief>.layui-tab-more li.layui-this:after, .layui-tab-brief>.layui-tab-title .layui-this:after {

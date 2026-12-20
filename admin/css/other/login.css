@@ -81,7 +81,7 @@ body{
 .top-log-title span {
 	font-size: 32px;
 	font-weight: 700;
-	color: var(--global-primary-color);
+	color: var(--global-primary-text);
 }
 
 .top-desc {
@@ -119,8 +119,8 @@ body{
 
 .tab-log-method-item>span:hover {
 	cursor: pointer;
-	color: #16baaa;
-	border-bottom: 2px solid #16baaa;
+	color: var(--global-primary-text);
+	border-bottom: 2px solid var(--global-primary-color);
 }
 
 .tab-log-verification {
@@ -157,7 +157,7 @@ body{
 }
 
 .greenText {
-	color: #16baaa;
+	color: var(--global-primary-text);
 	cursor: pointer;
 }
 
@@ -193,6 +193,10 @@ body{
 .layui-btn {
 	border-radius: 4px;
 	background-color: var(--global-primary-color);
+}
+
+.layui-btn:not(.layui-btn-normal):not(.layui-btn-danger):not(.layui-btn-warm):not(.layui-btn-primary):not(.layui-btn-disabled) {
+	color: var(--global-primary-contrast);
 }
 
 @media(min-width: 992px) and  (max-width:1200px){

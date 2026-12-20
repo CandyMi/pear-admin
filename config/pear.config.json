@@ -4,13 +4,13 @@
 		"image": "admin/images/logo.png"
 	},
 	"menu": {
-		"data": "admin/data/menu.json",
+		"data": "",
 		"method": "GET",
 		"accordion": true,
 		"collapse": false,
 		"control": false,
-		"select": "10",
-		"async": true
+		"select": "home",
+		"async": false
 	},
 	"tab": {
 		"enable": true,
@@ -19,8 +19,8 @@
 		"preload": true,
 		"max": "30",
 		"index": {
-			"id": "10",
-			"href": "view/analysis/index.html",
+			"id": "home",
+			"href": "view/dashboard/home.html",
 			"title": "首页"
 		}
 	},
@@ -35,33 +35,75 @@
 	"colors": [
 		{
 			"id": "1",
+			"name": "青绿",
 			"color": "#16baaa",
 			"second": "#ecf5ff"
 		},
 		{
 			"id": "2",
+			"name": "墨绿",
 			"color": "#009688",
 			"second": "#ecf5ff"
 		},
 		{
 			"id": "3",
+			"name": "翠绿",
 			"color": "#36b368",
 			"second": "#f0f9eb"
 		},
 		{
 			"id": "4",
+			"name": "暖橙",
 			"color": "#f6ad55",
 			"second": "#fdf6ec"
 		},
 		{
 			"id": "5",
+			"name": "珊瑚红",
 			"color": "#f56c6c",
 			"second": "#fef0f0"
 		},
 		{
 			"id": "6",
+			"name": "学院蓝",
 			"color": "#3963bc",
 			"second": "#ecf5ff"
+		},
+		{
+			"id": "7",
+			"name": "科技蓝",
+			"color": "#1677ff",
+			"second": "#e6f4ff"
+		},
+		{
+			"id": "8",
+			"name": "靛青",
+			"color": "#4f46e5",
+			"second": "#eef2ff"
+		},
+		{
+			"id": "9",
+			"name": "紫罗兰",
+			"color": "#7c3aed",
+			"second": "#f3e8ff"
+		},
+		{
+			"id": "10",
+			"name": "玫瑰红",
+			"color": "#e11d48",
+			"second": "#fff1f2"
+		},
+		{
+			"id": "11",
+			"name": "琥珀金",
+			"color": "#d97706",
+			"second": "#fef3c7"
+		},
+		{
+			"id": "12",
+			"name": "石墨灰",
+			"color": "#4b5563",
+			"second": "#f3f4f6"
 		}
 	],
 	"other": {

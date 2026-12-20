@@ -38,6 +38,12 @@ body,
 
 .pear-admin .layui-header .layui-logo {
 	display: none;
+	background-color: var(--header-logo-bg);
+	border-bottom: none;
+}
+
+.pear-admin .layui-header .layui-logo .title {
+	color: var(--header-logo-text);
 }
 
 .pear-admin .layui-logo .title {
@@ -55,7 +61,7 @@ body,
 .pear-admin .layui-header {
 	left: 230px;
 	width: calc(100% - 230px);
-	background-color: white;
+	background-color: var(--header-bg);
 }
 
 .pear-admin .layui-layout-control {
@@ -70,10 +76,10 @@ body,
 .pear-admin .layui-logo {
 	height: 60px;
 	line-height: 60px;
-	border-bottom: 1px solid rgba(0, 0, 0, .12);
+	border-bottom: 1px solid var(--menu-border);
 	box-sizing: border-box;
 	position: relative;
-	background-color: #28333E;
+	background-color: var(--menu-logo-bg);
 	width: 230px;
 }
 
@@ -85,7 +91,7 @@ body,
 .pear-admin .layui-logo .title {
 	font-size: 21px;
 	font-weight: 550;
-	color: var(--global-primary-color);
+	color: var(--menu-logo-text);
 	position: relative;
 	top: 5px;
 	margin-left: 5px;
@@ -109,14 +115,27 @@ body,
 
 .pear-admin .layui-side-scroll {
 	height: calc(100% - 60px) !important;
-	background-color: #28333E;
+	background-color: var(--menu-bg);
 	width: 247px;
 
 }
 
-.pear-admin .layui-header .layui-nav .layui-nav-item>a {
-	color: black;
+.pear-admin .layui-header .layui-nav .layui-nav-item>a,
+.pear-admin .layui-header .layui-nav .layui-nav-item>a:hover,
+.pear-admin .layui-header .layui-nav .layui-nav-item>a:focus,
+.pear-admin .layui-header .layui-nav .layui-nav-item>a:active,
+.pear-admin .layui-header .layui-nav .layui-nav-item.layui-this>a {
+	color: var(--header-text);
 	font-size: 15px;
+}
+
+.pear-admin .layui-header .layui-nav .layui-nav-item>a:hover {
+	background-color: var(--header-hover-bg);
+}
+
+.pear-admin .layui-header .layui-nav .layui-nav-itemed>a,
+.pear-admin .layui-header .layui-nav .layui-nav-itemed>a:hover {
+	color: var(--header-text) !important;
 }
 
 .pear-admin .layui-body {
@@ -162,15 +181,14 @@ body,
 	left: 0px;
 	z-index: 99999;
 	width: 100%;
-}
-
-.pear-admin.banner-layout .layui-header.light-theme {
-	border-bottom: 1px solid whitesmoke;
+	border-bottom: 1px solid var(--header-border);
 }
 
 .pear-admin.banner-layout .layui-header.auto-theme,
-.pear-admin.banner-layout .layui-header.dark-theme {
+.pear-admin.banner-layout .layui-header.dark-theme,
+.pear-admin.banner-layout .layui-header.side-theme {
 	box-shadow: 0 1px 4px rgba(0, 0, 0, .1);
+	border-bottom: none;
 }
 
 .pear-admin.banner-layout .layui-header .layui-layout-left {
@@ -186,33 +204,7 @@ body,
 	left: 370px;
 }
 
-/** 头部主题 */
-.pear-admin .auto-theme {
-	background-color: var(--global-primary-color);
-	color: white;
-}
-
-.pear-admin .auto-theme .layui-logo {
-	background-color: var(--global-primary-color);
-	border: none;
-}
-
-.pear-admin .auto-theme .layui-logo .title {
-	color: white;
-}
-
-.pear-admin .auto-theme .layui-nav * {
-	color: white !important;
-}
-
-.pear-admin .auto-theme .layui-nav.pear-nav-control .layui-this * {
-	color: black !important;
-}
-
-.pear-admin .auto-theme .layui-nav .layui-nav-child a {
-	color: #5f5f5f !important;
-	color: rgba(0, 0, 0, .8) !important;
-}
+/** 头部主题: 颜色由 .pear-admin 上的 data-header-theme 控制 (具体变量值见下方主题变量区) */
 
 /** 收缩布局 */
 .pear-mini .layui-side .layui-logo .title {
@@ -282,7 +274,7 @@ body,
 }
 
 .pear-collapsed-pe a {
-	color: white !important;
+	color: var(--global-primary-contrast) !important;
 }
 
 @media screen and (min-width: 768px) {
@@ -366,42 +358,159 @@ body,
 	}
 }
 
-/** 侧边主题 (亮) */
-.light-theme.layui-side {
-	box-shadow: 2px 0 8px 0 rgba(29, 35, 41, .05) !important;
+/** 侧边 / 顶栏主题变量 (按根元素 data-menu-theme / data-header-theme 切换) */
+.pear-admin[data-menu-theme="dark-theme"] {
+	--menu-bg: #28333E;
+	--menu-sub-bg: rgba(0, 0, 0, .28);
+	--menu-logo-bg: #28333E;
+	--menu-logo-text: var(--global-primary-light);
+	--menu-text: rgba(255, 255, 255, .72);
+	--menu-text-hover: #ffffff;
+	--menu-text-active: #ffffff;
+	--menu-strong-text: #ffffff;
+	--menu-hover-bg: rgba(0, 0, 0, .16);
+	--menu-active-bg: var(--global-primary-color);
+	--menu-active-text: var(--global-primary-contrast);
+	--menu-border: rgba(0, 0, 0, .12);
 }
 
-.light-theme.layui-side .layui-logo {
-	background-color: white !important;
-	color: black !important;
-	border-bottom: 1px whitesmoke solid;
+.pear-admin[data-menu-theme="light-theme"] {
+	--menu-bg: #ffffff;
+	--menu-sub-bg: #f7f8fa;
+	--menu-logo-bg: #ffffff;
+	--menu-logo-text: var(--global-primary-text);
+	--menu-text: rgba(0, 0, 0, .72);
+	--menu-text-hover: var(--global-primary-text);
+	--menu-text-active: var(--global-primary-text);
+	--menu-strong-text: rgba(0, 0, 0, .82);
+	--menu-hover-bg: rgba(0, 0, 0, .04);
+	--menu-active-bg: rgb(from var(--global-primary-color) r g b / 12%);
+	--menu-active-text: var(--global-primary-text);
+	--menu-border: rgba(0, 0, 0, .06);
 }
 
-.light-theme.layui-side .layui-side-scroll {
-	background-color: white !important;
-	color: black !important;
+.pear-admin[data-menu-theme="primary-theme"] {
+	--menu-bg: var(--global-primary-color);
+	--menu-sub-bg: var(--global-primary-hover);
+	--menu-logo-bg: var(--global-primary-color);
+	--menu-logo-text: var(--global-primary-contrast);
+	--menu-text: var(--global-primary-contrast);
+	--menu-text-hover: var(--global-primary-contrast);
+	--menu-text-active: var(--global-primary-contrast);
+	--menu-strong-text: var(--global-primary-contrast);
+	--menu-hover-bg: var(--global-primary-hover);
+	--menu-active-bg: var(--global-primary-tint);
+	--menu-active-text: var(--global-primary-contrast);
+	--menu-border: rgba(0, 0, 0, .12);
 }
 
-.dark-theme.layui-header {
-	border-bottom: none;
-	background-color: #28333E;
-	color: whitesmoke;
+.pear-admin[data-menu-theme="navy-theme"] {
+	--menu-bg: #0f172a;
+	--menu-sub-bg: rgba(0, 0, 0, .25);
+	--menu-logo-bg: #0b1220;
+	--menu-logo-text: var(--global-primary-light);
+	--menu-text: rgba(255, 255, 255, .68);
+	--menu-text-hover: #ffffff;
+	--menu-text-active: #ffffff;
+	--menu-strong-text: #ffffff;
+	--menu-hover-bg: rgba(255, 255, 255, .08);
+	--menu-active-bg: var(--global-primary-color);
+	--menu-active-text: var(--global-primary-contrast);
+	--menu-border: rgba(255, 255, 255, .08);
 }
 
-.dark-theme.layui-header li>a {
-	color: whitesmoke !important;
+.pear-admin[data-header-theme="light-theme"] {
+	--header-bg: #ffffff;
+	--header-text: #333333;
+	--header-hover-bg: rgba(0, 0, 0, .04);
+	--header-border: rgba(0, 0, 0, .08);
+	--header-logo-bg: #ffffff;
+	--header-logo-text: var(--global-primary-text);
 }
 
-.dark-theme.layui-header .layui-logo {
-	box-shadow: none;
-	border: none;
+.pear-admin[data-header-theme="dark-theme"] {
+	--header-bg: #28333E;
+	--header-text: rgba(255, 255, 255, .9);
+	--header-hover-bg: rgba(255, 255, 255, .08);
+	--header-border: rgba(255, 255, 255, .08);
+	--header-logo-bg: #28333E;
+	--header-logo-text: var(--global-primary-light);
 }
 
-/** 顶部主题 (白) */
-.light-theme.layui-header .layui-logo {
-	background-color: white;
-	border: none;
-	box-shadow: none;
+.pear-admin[data-header-theme="auto-theme"] {
+	--header-bg: var(--global-primary-color);
+	--header-text: var(--global-primary-contrast);
+	--header-hover-bg: var(--global-primary-hover);
+	--header-border: rgba(0, 0, 0, .12);
+	--header-logo-bg: var(--global-primary-color);
+	--header-logo-text: var(--global-primary-contrast);
+}
+
+.pear-admin[data-header-theme="side-theme"] {
+	--header-bg: var(--menu-bg);
+	--header-text: var(--menu-strong-text);
+	--header-hover-bg: var(--menu-hover-bg);
+	--header-border: var(--menu-border);
+	--header-logo-bg: var(--menu-logo-bg);
+	--header-logo-text: var(--menu-logo-text);
+}
+
+/** 顶栏导航颜色统一由 --header-text 控制 (随 data-header-theme / 夜间模式变量切换, 避免背景与文字色不同步) */
+
+/** 侧边菜单配色应用 */
+.pear-admin .layui-side.layui-bg-black {
+	background-color: var(--menu-bg) !important;
+}
+
+.pear-admin .layui-side .layui-logo {
+	background-color: var(--menu-logo-bg);
+	border-bottom: 1px solid var(--menu-border);
+}
+
+.pear-admin .layui-side .layui-side-scroll {
+	background-color: var(--menu-bg);
+	color: var(--menu-text);
+}
+
+.pear-admin .layui-side .pear-nav-tree .layui-nav-item > a {
+	color: var(--menu-text);
+}
+
+.pear-admin .layui-side .pear-nav-tree .layui-nav-item > a:hover {
+	color: var(--menu-text-hover);
+	background-color: var(--menu-hover-bg);
+}
+
+.pear-admin .layui-side .pear-nav-tree .layui-nav-itemed > a,
+.pear-admin .layui-side .pear-nav-tree .layui-nav-itemed > a:hover {
+	color: var(--menu-text-active) !important;
+}
+
+.pear-admin .layui-side .pear-nav-tree .layui-nav-child {
+	background-color: var(--menu-sub-bg);
+}
+
+.pear-admin .layui-side .pear-nav-tree .layui-nav-child a {
+	color: var(--menu-text);
+}
+
+.pear-admin .layui-side .pear-nav-tree .layui-nav-child a:hover {
+	color: var(--menu-text-hover);
+	background-color: var(--menu-hover-bg);
+}
+
+.pear-admin .layui-side .pear-nav-tree .layui-this,
+.pear-admin .layui-side .pear-nav-tree .layui-this > a,
+.pear-admin .layui-side .pear-nav-tree .layui-this > a:hover,
+.pear-admin .layui-side .pear-nav-tree .layui-nav-child dd.layui-this,
+.pear-admin .layui-side .pear-nav-tree .layui-nav-child dd.layui-this > a,
+.pear-admin .layui-side .pear-nav-tree .layui-nav-child dd.layui-this > a:hover {
+	background-color: var(--menu-active-bg);
+	color: var(--menu-active-text) !important;
+}
+
+.pear-admin .layui-side .pear-nav-tree .layui-nav-bar {
+	background-color: var(--global-primary-color);
 }
 
 /** 主题面板 */
@@ -422,15 +531,18 @@ body,
 .pearone-color .color-content ul {
 	list-style: none;
 	padding: 0px;
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	column-gap: 12px;
+	row-gap: 14px;
 }
 
 .pearone-color .color-content ul li {
 	position: relative;
-	display: inline-block;
-	vertical-align: top;
-	width: 70px;
+	display: block;
+	width: auto;
 	height: 50px;
-	margin: 0 20px 20px 0;
+	margin: 0;
 	padding: 2px 2px 2px 2px;
 	background-color: #f2f2f2;
 	cursor: pointer;
@@ -474,22 +586,25 @@ body,
 }
 
 .select-color .select-color-content {
-	padding: 20px 0 0px 0px;
+	padding: 20px 24px 0px 24px;
 	margin-bottom: 4px;
+	display: grid;
+	grid-template-columns: repeat(6, 24px);
+	justify-content: space-between;
+	row-gap: 14px;
 }
 
 .select-color .select-color-content .select-color-item {
 	width: 24px;
 	height: 24px;
 	color: white;
-	margin-left: 24px;
 	border-radius: 6px;
 	background-color: gray;
 	box-shadow: 0 1px 2px 0 rgba(0, 0, 0, .15);
 	text-align: center;
 	line-height: 24px;
 	font-size: 12px;
-	float: left;
+	cursor: pointer;
 }
 
 .message .layui-tab-title li:not(:last-child) {

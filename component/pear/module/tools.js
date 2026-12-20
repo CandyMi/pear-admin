@@ -34,6 +34,31 @@ layui.define(['jquery', 'element'],
                 var dataURL = canvas.toDataURL("image/" + ext);
                 return dataURL;
             }
+
+            /**
+             * 格式化后端 UTC 时间为本地时间字符串 (YYYY-MM-DD HH:mm:ss)
+             * @param value 后端返回的时间字符串 (UTC, 形如 2026-12-20 08:00:00.000)
+             * @param fallback 空值时的占位文本, 默认 '-'
+             */
+            this.formatDateTime = function (value, fallback) {
+                if (value === undefined || value === null || value === '') {
+                    return fallback === undefined ? '-' : fallback;
+                }
+                var text = String(value);
+                var iso = text.replace(' ', 'T');
+                if (!/(Z|[+-]\d{2}:?\d{2})$/.test(iso)) {
+                    iso += 'Z';
+                }
+                var d = new Date(iso);
+                if (isNaN(d.getTime())) {
+                    return text;
+                }
+                var pad = function (n) {
+                    return n < 10 ? '0' + n : '' + n;
+                };
+                return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+                    ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+            }
         };
 
         exports('tools', tools);

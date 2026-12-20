@@ -4,14 +4,14 @@
 		<title>Lula Admin 4.0</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-		<link rel="stylesheet" href="./component/pear/css/pear.css?v=4.0" />
-		<link rel="stylesheet" href="./admin/css/variables.css" />
-		<link rel="stylesheet" href="./admin/css/reset.css" />
-		<link rel="stylesheet" href="./admin/css/admin.css" />
-		<link rel="stylesheet" href="./admin/css/admin.dark.css" />
+		<link rel="stylesheet" href="./component/pear/css/pear.css?v=4.0.7" />
+		<link rel="stylesheet" href="./admin/css/variables.css?v=4.0.6" />
+		<link rel="stylesheet" href="./admin/css/reset.css?v=4.0.6" />
+		<link rel="stylesheet" href="./admin/css/admin.css?v=4.0.7" />
+		<link rel="stylesheet" href="./admin/css/admin.dark.css?v=4.0.6" />
 	</head>
 	<!-- 结 构 代 码 -->
-	<body class="layui-layout-body pear-admin">
+	<body class="layui-layout-body pear-admin" data-menu-theme="dark-theme" data-header-theme="light-theme">
 		<!-- 布 局 框 架 -->
 		<div class="layui-layout layui-layout-admin">
 			<!-- 顶 部 样 式 -->
@@ -32,20 +32,21 @@
 				<div id="control" class="layui-layout-control"></div>
 				<!-- 顶 部 右 侧 菜 单 -->
 				<ul class="layui-nav layui-layout-right">
+					<!-- 搜索 / 消息中心 / 全屏按钮暂未启用, 先注释保留, 待日后评估是否有用
 					<li class="layui-nav-item layui-hide-xs"><a href="#" class="menuSearch layui-icon layui-icon-search"></a></li>
 					<li class="layui-nav-item layui-hide-xs message"></li>
 					<li class="layui-nav-item layui-hide-xs"><a href="#" class="fullScreen layui-icon layui-icon-screen-full"></a></li>
+					-->
 					<li class="layui-nav-item user">
 						<!-- 头 像 -->
 						<a class="layui-icon layui-icon-username" href="javascript:;"></a>
 						<!-- 功 能 菜 单 -->
 						<dl class="layui-nav-child">
 							<dd><a user-menu-url="view/profile/index.html" user-menu-id="5555" user-menu-title="基本资料">基本资料</a></dd>
+							<dd><a href="javascript:;" class="theme-setting">主题设置</a></dd>
 							<dd><a href="javascript:void(0);" class="logout">注销登录</a></dd>
 						</dl>
 					</li>
-					<!-- 主 题 配 置 -->
-					<li class="layui-nav-item setting"><a href="#" class="layui-icon layui-icon-more-vertical"></a></li>
 				</ul>
 			</div>
 			<!-- 侧 边 区 域 -->
@@ -83,7 +84,7 @@
 		</div>
 		<!-- 依 赖 脚 本 -->
 		<script src="./component/layui/layui.js?v=2.13.9"></script>
-		<script src="./component/pear/pear.js?v=4.0"></script>
+		<script src="./component/pear/pear.js?v=4.0.6"></script>
 		<!-- 框 架 初 始 化 -->
 		<script>
 			layui.use(['admin', 'jquery', 'popup', 'auth', 'yaml'], function() {
@@ -105,6 +106,28 @@
 						var config = yaml.load("config/pear.config.yml");
 						config.menu.async = false;
 						config.menu.data = menus;
+
+						// 固定首页节点由后端按权限返回 (id=home): 管理员指向仪表盘, 其他用户指向通用首页
+						// 首页为所有角色必选权限; 未返回首页节点时使用配置默认的 home.html, 不假设其它默认首页
+						var homeNode = null;
+						(function findHome(list) {
+							(list || []).forEach(function (node) {
+								if (!homeNode && String(node.id) === 'home') {
+									homeNode = node;
+								}
+								if (node.children && node.children.length) {
+									findHome(node.children);
+								}
+							});
+						})(menus);
+						if (homeNode) {
+							config.tab.index = {
+								id: String(homeNode.id),
+								href: homeNode.href,
+								title: homeNode.title || config.tab.index.title
+							};
+						}
+						config.menu.select = String(config.tab.index.id);
 
 						// 顶部用户信息展示
 						var displayName = user.nickname || user.username || '';

@@ -52,7 +52,7 @@
 .menu-search-list li.this,
 .menu-search-list li:hover {
 	background-color: var(--global-primary-color);
-	color: white;
+	color: var(--global-primary-contrast, #ffffff);
 }
 .menu-search-tips {
     margin-bottom: 15px;

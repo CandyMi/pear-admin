@@ -1,4 +1,4 @@
-layui.define(['jquery'], function (exports) {
+layui.define(['jquery', 'layer'], function (exports) {
 	"use strict";
 
 	/**
@@ -10,8 +10,10 @@ layui.define(['jquery'], function (exports) {
 	 */
 	var MOD_NAME = 'auth',
 		$ = layui.jquery,
+		layer = layui.layer,
 		API_BASE = '/api/admin',
-		redirecting = false;
+		redirecting = false,
+		currentUser = null;
 
 	/**
 	 * 规范化接口基础前缀: 去除首尾空白和末尾斜杠; 缺省/空恢复同源 /api/admin
@@ -79,7 +81,7 @@ layui.define(['jquery'], function (exports) {
 	}
 
 	/**
-	 * 会话失效跳转登录页 (同一页面只跳一次)
+	 * 会话失效: 弹窗提示并禁止当前页面操作, 3 秒后跳转登录页 (同一页面只跳一次)
 	 */
 	function redirectToLogin() {
 		if (redirecting) {
@@ -98,7 +100,66 @@ layui.define(['jquery'], function (exports) {
 			current.indexOf('/login.html') !== 0 && current.indexOf('/init.html') !== 0) {
 			target += '?redirect=' + encodeURIComponent(current);
 		}
-		location.replace(target);
+
+		var countdown = 3;
+		var timer = null;
+		var finished = false;
+
+		function blockInput(event) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+
+		function finish() {
+			if (finished) {
+				return;
+			}
+			finished = true;
+			document.removeEventListener('keydown', blockInput, true);
+			if (timer) {
+				clearInterval(timer);
+				timer = null;
+			}
+			location.replace(target);
+		}
+
+		try {
+			layer.open({
+				type: 1,
+				title: '登录已过期',
+				area: ['360px', 'auto'],
+				shade: 0.5,
+				shadeClose: false,
+				closeBtn: 0,
+				resize: false,
+				move: false,
+				anim: 0,
+				content: '<div style="padding: 24px 24px 22px; text-align: center; line-height: 1.9;">' +
+					'<div style="font-size: 16px; font-weight: 600; margin-bottom: 6px;">登录状态已失效</div>' +
+					'<div style="font-size: 13px;">当前页面已禁止操作，将于 <span id="authExpiredCountdown" style="font-weight: 600;">3</span> 秒后跳转登录页</div>' +
+					'</div>',
+				success: function () {
+					// 弹窗期间禁止键盘操作 (鼠标/触摸由遮罩层拦截)
+					document.addEventListener('keydown', blockInput, true);
+					timer = setInterval(function () {
+						countdown -= 1;
+						if (countdown <= 0) {
+							finish();
+							return;
+						}
+						var $countdown = $('#authExpiredCountdown');
+						if ($countdown.length) {
+							$countdown.text(countdown);
+						}
+					}, 1000);
+				},
+				end: function () {
+					finish();
+				}
+			});
+		} catch (e) {
+			finish();
+		}
 	}
 
 	/**
@@ -191,13 +252,53 @@ layui.define(['jquery'], function (exports) {
 		logout: function () {
 			return request('POST', '/logout', null, { auth: false });
 		},
-		/** 当前登录用户信息 (401 自动跳转登录) */
+		/** 当前登录用户信息 (401 自动跳转登录); 成功后缓存供 hasPerm 使用 */
 		me: function () {
-			return request('GET', '/me');
+			return request('GET', '/me').then(function (data) {
+				if (data && data.user) {
+					currentUser = data.user;
+				}
+				return data;
+			});
 		},
 		/** 当前用户可见菜单 (401 自动跳转登录) */
 		menu: function () {
 			return request('GET', '/menu');
+		},
+		/** 获取已缓存的当前用户信息 (未调用过 me() 时为 null) */
+		currentUser: function () {
+			return currentUser;
+		},
+		/** 是否具备指定权限码 (超管恒为 true; 需先调用 me()) */
+		hasPerm: function (code) {
+			if (!currentUser) {
+				return false;
+			}
+			if (currentUser.is_super === true) {
+				return true;
+			}
+			var permissions = currentUser.permissions || [];
+			return permissions.indexOf(code) !== -1;
+		},
+		/** 是否具备任一权限码 */
+		hasAnyPerm: function (codes) {
+			if (!currentUser) {
+				return false;
+			}
+			if (currentUser.is_super === true) {
+				return true;
+			}
+			var permissions = currentUser.permissions || [];
+			for (var i = 0; i < codes.length; i++) {
+				if (permissions.indexOf(codes[i]) !== -1) {
+					return true;
+				}
+			}
+			return false;
+		},
+		/** 清除缓存的当前用户信息 */
+		clearCurrentUser: function () {
+			currentUser = null;
 		},
 		/** 解析登录后安全跳转地址 */
 		resolveRedirect: resolveRedirect,

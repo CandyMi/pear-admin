@@ -15,6 +15,122 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 
 		var configurationCache;
 
+		// 主题/布局设置按登录用户隔离存储 (localStorage 键加用户作用域前缀, 切换账号互不影响)
+		var THEME_STORAGE_PREFIX = "lula-admin:theme:";
+		var GUEST_THEME_SCOPE = "guest";
+
+		function currentThemeScope() {
+			try {
+				var auth = layui.auth;
+				var user = auth && typeof auth.currentUser === "function" ? auth.currentUser() : null;
+				if (user && user.id !== undefined && user.id !== null && user.id !== "") {
+					return "u" + user.id;
+				}
+				if (user && user.username) {
+					return "n" + encodeURIComponent(user.username);
+				}
+			} catch (e) { }
+			return GUEST_THEME_SCOPE;
+		}
+
+		function themeStorageKey(key) {
+			return THEME_STORAGE_PREFIX + currentThemeScope() + ":" + key;
+		}
+
+		function themeStorageGet(key) {
+			return localStorage.getItem(themeStorageKey(key));
+		}
+
+		function themeStorageSet(key, value) {
+			localStorage.setItem(themeStorageKey(key), value);
+		}
+
+		// 解析 #rgb / #rrggbb 颜色, 失败返回 null
+		function parseHexColor(hex) {
+			var match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex || "").trim());
+			if (!match) {
+				return null;
+			}
+			var value = match[1];
+			if (value.length === 3) {
+				value = value[0] + value[0] + value[1] + value[1] + value[2] + value[2];
+			}
+			return {
+				r: parseInt(value.slice(0, 2), 16),
+				g: parseInt(value.slice(2, 4), 16),
+				b: parseInt(value.slice(4, 6), 16)
+			};
+		}
+
+		function colorToHex(rgb) {
+			return "#" + [rgb.r, rgb.g, rgb.b].map(function (v) {
+				v = Math.max(0, Math.min(255, Math.round(v)));
+				return (v < 16 ? "0" : "") + v.toString(16);
+			}).join("");
+		}
+
+		// 相对亮度 (WCAG)
+		function colorLuminance(rgb) {
+			var channel = function (v) {
+				v /= 255;
+				return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+			};
+			return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+		}
+
+		function contrastRatio(a, b) {
+			var l1 = colorLuminance(a);
+			var l2 = colorLuminance(b);
+			if (l1 < l2) {
+				var t = l1;
+				l1 = l2;
+				l2 = t;
+			}
+			return (l1 + 0.05) / (l2 + 0.05);
+		}
+
+		function mixColor(a, b, t) {
+			return {
+				r: a.r + (b.r - a.r) * t,
+				g: a.g + (b.g - a.g) * t,
+				b: a.b + (b.b - a.b) * t
+			};
+		}
+
+		// 逐步混入目标色直到与背景对比度达标 (默认 WCAG AA 4.5:1)
+		function ensureContrastColor(base, background, target, minRatio) {
+			if (contrastRatio(base, background) >= minRatio) {
+				return colorToHex(base);
+			}
+			for (var i = 1; i <= 100; i++) {
+				var mixed = mixColor(base, target, i / 100);
+				if (contrastRatio(mixed, background) >= minRatio) {
+					return colorToHex(mixed);
+				}
+			}
+			return colorToHex(target);
+		}
+
+		// 计算主题色对应的衍生文字色: 主色背景上的文字 / 浅色背景上的主色文字 / 深色背景上的主色文字
+		function themeTextColors(hex) {
+			var rgb = parseHexColor(hex);
+			if (!rgb) {
+				return null;
+			}
+			var white = { r: 255, g: 255, b: 255 };
+			var dark = { r: 31, g: 31, b: 31 };
+			var sideDark = { r: 40, g: 51, b: 62 };
+			var useLightText = contrastRatio(rgb, white) >= contrastRatio(rgb, dark);
+			return {
+				contrast: useLightText ? "#ffffff" : "#1f1f1f",
+				text: ensureContrastColor(rgb, white, { r: 0, g: 0, b: 0 }, 4.5),
+				light: ensureContrastColor(rgb, sideDark, white, 4.5),
+				// 主色背景上的选中/悬停叠加色: 白字时加深背景, 深字时提亮背景, 保证文字对比度不下降
+				tint: useLightText ? "rgba(0, 0, 0, .18)" : "rgba(255, 255, 255, .16)",
+				hover: useLightText ? "rgba(0, 0, 0, .09)" : "rgba(255, 255, 255, .08)"
+			};
+		}
+
 		var logout = function () { };
 
 		var body = $('body');
@@ -117,6 +233,10 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 			 * 菜单搜索
 			 */
 			this.menuSearchRender = function (options) {
+				// 顶栏搜索按钮被注释(暂未启用)时不初始化
+				if ($(".menuSearch").length === 0) {
+					return;
+				}
 				menuSearch.render({
 					elem: ".menuSearch",
 					dataProvider: () => pearAdmin.instances.menu.cache(),
@@ -159,6 +279,10 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 			 * 消息中心
 			 */
 			this.messageCenterRender = function (options) {
+				// 顶栏消息按钮被注释(暂未启用)时不初始化, 避免无意义的消息数据请求
+				if ($(".message").length === 0) {
+					return;
+				}
 				messageCenter.render({
 					elem: '.message',
 					url: options.header.message,
@@ -297,8 +421,16 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 			 */
 			this.changeTheme = function () {
 				const variableKey = "--global-primary-color";
-				const variableVal = localStorage.getItem("theme-color-color");
+				const variableVal = themeStorageGet("theme-color-color") || "#16baaa";
 				document.documentElement.style.setProperty(variableKey, variableVal);
+				var textColors = themeTextColors(variableVal);
+				if (textColors) {
+					document.documentElement.style.setProperty("--global-primary-contrast", textColors.contrast);
+					document.documentElement.style.setProperty("--global-primary-text", textColors.text);
+					document.documentElement.style.setProperty("--global-primary-light", textColors.light);
+					document.documentElement.style.setProperty("--global-primary-tint", textColors.tint);
+					document.documentElement.style.setProperty("--global-primary-hover", textColors.hover);
+				}
 			}
 
 			/**
@@ -308,16 +440,16 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 			 */
 			this.themeRender = function (option) {
 				if (option.theme.allowCustom === false) {
-					$(".setting").remove();
+					$(".theme-setting").closest("dd").remove();
 				}
-				var colorId = localStorage.getItem("theme-color");
+				var colorId = themeStorageGet("theme-color");
 				var currentColor = getColorById(colorId);
-				localStorage.setItem("theme-color", currentColor.id);
-				localStorage.setItem("theme-color-color", currentColor.color);
-				localStorage.setItem("theme-color-second", currentColor.second);
+				themeStorageSet("theme-color", currentColor.id);
+				themeStorageSet("theme-color-color", currentColor.color);
+				themeStorageSet("theme-color-second", currentColor.second);
 				pearAdmin.changeTheme();
 
-				var menu = localStorage.getItem("theme-menu");
+				var menu = themeStorageGet("theme-menu");
 				if (menu === null) {
 					menu = option.theme.defaultMenu;
 				} else {
@@ -326,7 +458,7 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 					}
 				}
 
-				var header = localStorage.getItem("theme-header");
+				var header = themeStorageGet("theme-header");
 				if (header === null) {
 					header = option.theme.defaultHeader;
 				} else {
@@ -335,7 +467,7 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 					}
 				}
 
-				var banner = localStorage.getItem("theme-banner");
+				var banner = themeStorageGet("theme-banner");
 				if (banner === null) {
 					banner = option.theme.banner;
 				} else {
@@ -344,7 +476,7 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 					}
 				}
 
-				var autoHead = localStorage.getItem("auto-head");
+				var autoHead = themeStorageGet("auto-head");
 				if (autoHead === null) {
 					autoHead = option.other.autoHead;
 				} else {
@@ -353,7 +485,7 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 					}
 				}
 
-				var muiltTab = localStorage.getItem("muilt-tab");
+				var muiltTab = themeStorageGet("muilt-tab");
 				if (muiltTab === null) {
 					muiltTab = option.tab.enable;
 				} else {
@@ -362,7 +494,7 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 					}
 				}
 
-				var control = localStorage.getItem("control");
+				var control = themeStorageGet("control");
 				if (control === null) {
 					control = option.menu.control;
 				} else {
@@ -371,7 +503,7 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 					}
 				}
 
-				var footer = localStorage.getItem("footer");
+				var footer = themeStorageGet("footer");
 				if (footer === null) {
 					footer = option.other.footer;
 				} else {
@@ -380,7 +512,7 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 					}
 				}
 
-				var dark = localStorage.getItem("dark");
+				var dark = themeStorageGet("dark");
 				if (dark === null) {
 					dark = option.theme.dark;
 				} else {
@@ -389,14 +521,14 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 					}
 				}
 
-				localStorage.setItem("muilt-tab", muiltTab);
-				localStorage.setItem("theme-banner", banner);
-				localStorage.setItem("theme-menu", menu);
-				localStorage.setItem("footer", footer);
-				localStorage.setItem("control", control);
-				localStorage.setItem("theme-header", header);
-				localStorage.setItem("auto-head", autoHead);
-				localStorage.setItem("dark", dark);
+				themeStorageSet("muilt-tab", muiltTab);
+				themeStorageSet("theme-banner", banner);
+				themeStorageSet("theme-menu", menu);
+				themeStorageSet("footer", footer);
+				themeStorageSet("control", control);
+				themeStorageSet("theme-header", header);
+				themeStorageSet("auto-head", autoHead);
+				themeStorageSet("dark", dark);
 				this.menuSkin(menu);
 				this.headerSkin(header);
 				this.bannerSkin(banner);
@@ -434,17 +566,16 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 
 			this.menuSkin = function (theme) {
 				var pearAdmin = $(".pear-admin .layui-side");
-				pearAdmin.removeClass("light-theme");
-				pearAdmin.removeClass("dark-theme");
+				pearAdmin.removeClass("light-theme").removeClass("dark-theme").removeClass("primary-theme").removeClass("navy-theme");
 				pearAdmin.addClass(theme);
+				$(".pear-admin").attr("data-menu-theme", theme);
 			}
 
 			this.headerSkin = function (theme) {
 				var pearAdmin = $(".pear-admin .layui-header");
-				pearAdmin.removeClass("dark-theme");
-				pearAdmin.removeClass("light-theme");
-				pearAdmin.removeClass("auto-theme");
+				pearAdmin.removeClass("dark-theme").removeClass("light-theme").removeClass("auto-theme").removeClass("side-theme");
 				pearAdmin.addClass(theme);
+				$(".pear-admin").attr("data-header-theme", theme);
 			}
 
 			/**
@@ -573,23 +704,24 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 			}
 		});
 
-		body.on("click", ".setting", function () {
+		body.on("click", ".theme-setting", function () {
 
-			var menuItem =
-				'<li class="layui-this" data-select-bgcolor="dark-theme" >' +
-				'<a href="javascript:;" data-skin="skin-blue" style="" class="clearfix full-opacity-hover">' +
-				'<div><span style="display:block; width: 20%; float: left; height: 12px; background: #28333E;"></span><span style="display:block; width: 80%; float: left; height: 12px; background: white;"></span></div>' +
-				'<div><span style="display:block; width: 20%; float: left; height: 40px; background: #28333E;"></span><span style="display:block; width: 80%; float: left; height: 40px; background: #f4f5f7;"></span></div>' +
-				'</a>' +
-				'</li>';
-
-			menuItem +=
-				'<li  data-select-bgcolor="light-theme" >' +
-				'<a href="javascript:;" data-skin="skin-blue" style="" class="clearfix full-opacity-hover">' +
-				'<div><span style="display:block; width: 20%; float: left; height: 12px; background: white;"></span><span style="display:block; width: 80%; float: left; height: 12px; background: white;"></span></div>' +
-				'<div><span style="display:block; width: 20%; float: left; height: 40px; background: white;"></span><span style="display:block; width: 80%; float: left; height: 40px; background: #f4f5f7;"></span></div>' +
-				'</a>' +
-				'</li>';
+			var menuThemes = [
+				{ value: 'dark-theme', title: '深色', color: '#28333E' },
+				{ value: 'light-theme', title: '浅色', color: '#ffffff' },
+				{ value: 'primary-theme', title: '品牌色', color: 'var(--global-primary-color)' },
+				{ value: 'navy-theme', title: '藏青', color: '#0f172a' }
+			];
+			var menuItem = '';
+			$.each(menuThemes, function (i, item) {
+				menuItem += '<li' + (i === 0 ? ' class="layui-this"' : '') + ' title="' + item.title +
+					'" data-select-bgcolor="' + item.value + '">' +
+					'<a href="javascript:;" data-skin="skin-blue" style="" class="clearfix full-opacity-hover">' +
+					'<div><span style="display:block; width: 20%; float: left; height: 12px; background: ' + item.color + ';"></span><span style="display:block; width: 80%; float: left; height: 12px; background: white;"></span></div>' +
+					'<div><span style="display:block; width: 20%; float: left; height: 40px; background: ' + item.color + ';"></span><span style="display:block; width: 80%; float: left; height: 40px; background: #f4f5f7;"></span></div>' +
+					'</a>' +
+					'</li>';
+			});
 
 			var menuHtml =
 				'<div class="pearone-color">\n' +
@@ -599,29 +731,22 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 				'</div>\n' +
 				'</div>';
 
-			var headItem =
-				'<li class="layui-this" data-select-header="light-theme" >' +
-				'<a href="javascript:;" data-skin="skin-blue" style="" class="clearfix full-opacity-hover">' +
-				'<div><span style="display:block; width: 20%; float: left; height: 12px; background: #28333E;"></span><span style="display:block; width: 80%; float: left; height: 12px; background: white;"></span></div>' +
-				'<div><span style="display:block; width: 20%; float: left; height: 40px; background: #28333E;"></span><span style="display:block; width: 80%; float: left; height: 40px; background: #f4f5f7;"></span></div>' +
-				'</a>' +
-				'</li>';
-
-			headItem +=
-				'<li  data-select-header="dark-theme" >' +
-				'<a href="javascript:;" data-skin="skin-blue" style="" class="clearfix full-opacity-hover">' +
-				'<div><span style="display:block; width: 20%; float: left; height: 12px; background: #28333E;"></span><span style="display:block; width: 80%; float: left; height: 12px; background: #28333E;"></span></div>' +
-				'<div><span style="display:block; width: 20%; float: left; height: 40px; background: #28333E;"></span><span style="display:block; width: 80%; float: left; height: 40px; background: #f4f5f7;"></span></div>' +
-				'</a>' +
-				'</li>';
-
-			headItem +=
-				'<li  data-select-header="auto-theme" >' +
-				'<a href="javascript:;" data-skin="skin-blue" style="" class="clearfix full-opacity-hover">' +
-				'<div><span style="display:block; width: 20%; float: left; height: 12px; background: #28333E;"></span><span style="display:block; width: 80%; float: left; height: 12px; background: var(--global-primary-color);" ></span></div>' +
-				'<div><span style="display:block; width: 20%; float: left; height: 40px; background: #28333E;"></span><span style="display:block; width: 80%; float: left; height: 40px; background: #f4f5f7;"></span></div>' +
-				'</a>' +
-				'</li>';
+			var headerThemes = [
+				{ value: 'light-theme', title: '浅色', logo: '#28333E', bar: '#ffffff', side: '#28333E' },
+				{ value: 'dark-theme', title: '深色', logo: '#28333E', bar: '#28333E', side: '#28333E' },
+				{ value: 'auto-theme', title: '品牌色', logo: '#28333E', bar: 'var(--global-primary-color)', side: '#28333E' },
+				{ value: 'side-theme', title: '跟随侧栏', logo: 'var(--menu-logo-bg)', bar: 'var(--menu-bg)', side: 'var(--menu-bg)' }
+			];
+			var headItem = '';
+			$.each(headerThemes, function (i, item) {
+				headItem += '<li' + (i === 0 ? ' class="layui-this"' : '') + ' title="' + item.title +
+					'" data-select-header="' + item.value + '">' +
+					'<a href="javascript:;" data-skin="skin-blue" style="" class="clearfix full-opacity-hover">' +
+					'<div><span style="display:block; width: 20%; float: left; height: 12px; background: ' + item.logo + ';"></span><span style="display:block; width: 80%; float: left; height: 12px; background: ' + item.bar + ';"></span></div>' +
+					'<div><span style="display:block; width: 20%; float: left; height: 40px; background: ' + item.side + ';"></span><span style="display:block; width: 80%; float: left; height: 40px; background: #f4f5f7;"></span></div>' +
+					'</a>' +
+					'</li>';
+			});
 
 			var headHtml =
 				'<div class="pearone-color">\n' +
@@ -663,14 +788,14 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
                 shadeClose: true,
 				anim: 'slideLeft',
 				move: false,
-				content: menuHtml + headHtml + buildColorHtml() + moreHtml,
+				content: buildColorHtml() + menuHtml + headHtml + moreHtml,
 				success: function (layero, index) {
 
 					form.render();
 
-					var color = localStorage.getItem("theme-color");
-					var menu = localStorage.getItem("theme-menu");
-					var header = localStorage.getItem("theme-header");
+					var color = themeStorageGet("theme-color");
+					var menu = themeStorageGet("theme-menu");
+					var header = themeStorageGet("theme-header");
 
 					if (color !== "null") {
 						$(".select-color-item").removeClass("layui-icon").removeClass("layui-icon-ok");
@@ -688,60 +813,60 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 					}
 
 					form.on('switch(control)', function (data) {
-						localStorage.setItem("control", this.checked);
+						themeStorageSet("control", this.checked);
 						window.location.reload();
 					})
 
 					form.on('switch(muilt-tab)', function (data) {
-						localStorage.setItem("muilt-tab", this.checked);
+						themeStorageSet("muilt-tab", this.checked);
 						window.location.reload();
 					})
 
 					form.on('switch(auto-head)', function (data) {
-						localStorage.setItem("auto-head", this.checked);
+						themeStorageSet("auto-head", this.checked);
 						pearAdmin.changeTheme();
 					})
 
 					form.on('switch(banner)', function (data) {
-						localStorage.setItem("theme-banner", this.checked);
+						themeStorageSet("theme-banner", this.checked);
 						pearAdmin.bannerSkin(this.checked);
 					})
 
 					form.on('switch(footer)', function (data) {
-						localStorage.setItem("footer", this.checked);
+						themeStorageSet("footer", this.checked);
 						pearAdmin.footer(this.checked);
 					})
 
 					form.on('switch(dark)', function (data) {
-						localStorage.setItem("dark", this.checked);
+						themeStorageSet("dark", this.checked);
 						pearAdmin.switchTheme(this.checked);
 					})
 
-					if (localStorage.getItem('theme-banner') === 'true') {
+					if (themeStorageGet('theme-banner') === 'true') {
 						$('input[name="banner"]').attr('checked', 'checked')
 					} else {
 						$('input[name="banner"]').removeAttr('checked')
 					}
 
-					if (localStorage.getItem('control') === 'true') {
+					if (themeStorageGet('control') === 'true') {
 						$('input[name="control"]').attr('checked', 'checked')
 					} else {
 						$('input[name="control"]').removeAttr('checked')
 					}
 
-					if (localStorage.getItem('muilt-tab') === 'true') {
+					if (themeStorageGet('muilt-tab') === 'true') {
 						$('input[name="muilt-tab"]').attr('checked', 'checked')
 					} else {
 						$('input[name="muilt-tab"]').removeAttr('checked')
 					}
 
-					if (localStorage.getItem('footer') === 'true') {
+					if (themeStorageGet('footer') === 'true') {
 						$('input[name="footer"]').attr('checked', 'checked')
 					} else {
 						$('input[name="footer"]').removeAttr('checked')
 					}
 
-					if (localStorage.getItem('dark') === 'true') {
+					if (themeStorageGet('dark') === 'true') {
 						$('input[name="dark"]').attr('checked', 'checked')
 					} else {
 						$('input[name="dark"]').removeAttr('checked')
@@ -756,7 +881,7 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 			var theme = $(this).attr('data-select-bgcolor');
 			$('[data-select-bgcolor]').removeClass("layui-this");
 			$(this).addClass("layui-this");
-			localStorage.setItem("theme-menu", theme);
+			themeStorageSet("theme-menu", theme);
 			pearAdmin.menuSkin(theme);
 		});
 
@@ -764,12 +889,12 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 			var headerColor = $(this).attr('data-select-header');
 			$('[data-select-header]').removeClass("layui-this");
 			$(this).addClass("layui-this");
-			localStorage.setItem("theme-header", headerColor);
+			themeStorageSet("theme-header", headerColor);
 			if (headerColor == "auto-theme") {
-				localStorage.setItem("auto-head", true);
+				themeStorageSet("auto-head", true);
 				pearAdmin.changeTheme();
 			} else {
-				localStorage.setItem("auto-head", false);
+				themeStorageSet("auto-head", false);
 				pearAdmin.changeTheme();
 			}
 			pearAdmin.headerSkin(headerColor);
@@ -780,9 +905,9 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 			$(this).addClass("layui-icon").addClass("layui-icon-ok");
 			var colorId = $(".select-color-item.layui-icon-ok").attr("color-id");
 			var currentColor = getColorById(colorId);
-			localStorage.setItem("theme-color", currentColor.id);
-			localStorage.setItem("theme-color-color", currentColor.color);
-			localStorage.setItem("theme-color-second", currentColor.second);
+			themeStorageSet("theme-color", currentColor.id);
+			themeStorageSet("theme-color-color", currentColor.color);
+			themeStorageSet("theme-color-second", currentColor.second);
 			pearAdmin.changeTheme();
 		});
 
@@ -808,8 +933,11 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 		function buildColorHtml() {
 			var colors = "";
 			$.each(configurationCache.colors, function (i, value) {
-				colors += "<span class='select-color-item' color-id='" + value.id + "' style='background-color:" + value.color +
-					";'></span>";
+				var colorName = value.name || ('颜色 ' + value.id);
+				var textColors = themeTextColors(value.color);
+				var contrastStyle = textColors ? (";color:" + textColors.contrast) : "";
+				colors += "<span class='select-color-item' color-id='" + value.id + "' title='" + colorName +
+					"' aria-label='" + colorName + "' style='background-color:" + value.color + contrastStyle + ";'></span>";
 			})
 			return "<div class='select-color'><div class='select-color-title'>主题颜色</div><div class='select-color-content'>" +
 				colors + "</div></div>"
@@ -823,8 +951,8 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 
 		function isControl(option) {
 			if (option.theme.allowCustom) {
-				if (localStorage.getItem("control") != null) {
-					return localStorage.getItem("control")
+				if (themeStorageGet("control") != null) {
+					return themeStorageGet("control")
 				} else {
 					return option.menu.control
 				}
@@ -835,8 +963,8 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 
 		function isMuiltTab(option) {
 			if (option.theme.allowCustom) {
-				if (localStorage.getItem("muilt-tab") != null) {
-					return localStorage.getItem("muilt-tab")
+				if (themeStorageGet("muilt-tab") != null) {
+					return themeStorageGet("muilt-tab")
 				} else {
 					return option.tab.enable
 				}

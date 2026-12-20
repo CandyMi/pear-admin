@@ -1,7 +1,7 @@
 .pear-nav-tree {
 	width: 230px !important;
 	border-radius: 0px;
-	background-color: #28333E;
+	background-color: var(--menu-bg, #28333E);
 }
 
 .pear-nav-tree .layui-nav-item>a {
@@ -34,7 +34,7 @@
 .layui-nav-tree .layui-this,
 .layui-nav-tree .layui-this>a,
 .layui-nav-tree .layui-this>a:hover {
-	background-color: var(--global-primary-color);
+	background-color: var(--menu-active-bg, var(--global-primary-color));
 }
 
 .pear-nav-tree .toast {
@@ -44,7 +44,7 @@
 	text-align: center;
 	height: 40px;
 	line-height: 40px;
-	color: lightgray;
+	color: var(--menu-text, lightgray);
 }
 
 
@@ -145,7 +145,7 @@
 	top: 0;
 	border-radius: 4px;
 	overflow: hidden;
-	background-color: #28333E;
+	background-color: var(--menu-bg, #28333E);
 	display: block;
 	box-shadow: 0px 0px 3px lightgray;
 }
@@ -175,47 +175,47 @@
 	padding-bottom: 0;
 }
 
-/** 亮 样 式*/
-.dark-theme .layui-nav-tree {
-	background-color: #28333E !important;
+/** 亮 样 式 (仅作用于侧边菜单, 避免 .light-theme 同时命中顶栏 .layui-header.light-theme; 颜色跟随菜单风格变量) */
+.layui-side.dark-theme .layui-nav-tree {
+	background-color: var(--menu-bg, #28333E) !important;
 }
 
-.light-theme {
-	background-color: white !important;
+.layui-side.light-theme {
+	background-color: var(--menu-bg, white) !important;
 }
 
-.light-theme .pear-nav-tree,
-.light-theme .pear-nav-tree .layui-nav-hover:before,
-.light-theme .pear-nav-tree .layui-nav-child {
-	background-color: white !important;
+.layui-side.light-theme .pear-nav-tree,
+.layui-side.light-theme .pear-nav-tree .layui-nav-hover:before {
+	background-color: var(--menu-bg, white) !important;
 }
 
-.light-theme .pear-nav-tree a,
-.light-theme .pear-nav-tree .layui-nav-more {
-	color: dimgray !important;
-	border-top-color: dimgray;
+.layui-side.light-theme .pear-nav-tree .layui-nav-child {
+	background-color: var(--menu-sub-bg, white) !important;
 }
 
-.light-theme .pear-nav-tree .layui-nav-itemed>a>.layui-nav-more {
-	border-top-color: white !important;
-	border-bottom-color: dimgray !important;
+.layui-side.light-theme .pear-nav-tree a,
+.layui-side.light-theme .pear-nav-tree .layui-nav-more {
+	color: var(--menu-text, dimgray) !important;
+	border-top-color: var(--menu-text, dimgray);
 }
 
-.light-theme .pear-nav-tree .layui-this a,
-.light-theme .pear-nav-tree .layui-this {
-	color: white !important;
-	background-color: var(--global-primary-color) !important;
-
+.layui-side.light-theme .pear-nav-tree .layui-nav-itemed>a>.layui-nav-more {
+	border-top-color: var(--menu-text-active, dimgray) !important;
+	border-bottom-color: var(--menu-text, dimgray) !important;
 }
 
-.light-theme .pear-nav-tree .layui-this a:hover {
-	background-color: var(--global-primary-color) !important;
-
+.layui-side.light-theme .pear-nav-tree .layui-this a,
+.layui-side.light-theme .pear-nav-tree .layui-this {
+	color: var(--menu-active-text, #ffffff) !important;
+	background-color: var(--menu-active-bg, var(--global-primary-color)) !important;
 }
 
-.light-theme .pear-nav-tree .layui-nav-bar {
+.layui-side.light-theme .pear-nav-tree .layui-this a:hover {
+	background-color: var(--menu-active-bg, var(--global-primary-color)) !important;
+}
+
+.layui-side.light-theme .pear-nav-tree .layui-nav-bar {
 	display: none;
-
 }
 
 /** 下 拉 图 标 */

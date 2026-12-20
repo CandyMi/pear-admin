@@ -32,7 +32,7 @@
 }
 .pear-tab-page-menu .item:hover{
 	background: var(--global-primary-color);
-	color: white;
+	color: var(--global-primary-contrast, #ffffff);
 }
 
 .pear-tab-page .layui-tab-content {
@@ -178,7 +178,8 @@
 }
 
 .pear-tab-page .layui-tab-tool .layui-this a {
-	background-color: #009688;
+	background-color: var(--global-primary-color);
+	color: var(--global-primary-contrast, #ffffff);
 }
 
 .pear-tab-page-loading {

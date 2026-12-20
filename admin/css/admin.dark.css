@@ -1,3 +1,33 @@
+/** theme variables: 夜间模式暗色优先, 覆盖菜单/顶栏风格变量 */
+.pear-admin.pear-admin-dark {
+    --menu-bg: #141414;
+    --menu-sub-bg: rgba(0, 0, 0, .3);
+    --menu-logo-bg: #141414;
+    --menu-logo-text: var(--global-primary-light);
+    --menu-text: rgba(255, 255, 255, .7);
+    --menu-text-hover: #ffffff;
+    --menu-text-active: #ffffff;
+    --menu-strong-text: #ffffff;
+    --menu-hover-bg: rgba(255, 255, 255, .06);
+    --menu-active-bg: var(--global-primary-color);
+    --menu-active-text: var(--global-primary-contrast);
+    --menu-border: rgba(0, 0, 0, .3);
+    --header-bg: #141414;
+    --header-text: #ffffff;
+    --header-hover-bg: rgba(255, 255, 255, .06);
+    --header-border: rgba(0, 0, 0, .4);
+    --header-logo-bg: #141414;
+    --header-logo-text: var(--global-primary-light);
+}
+
+.pear-admin.pear-admin-dark[data-header-theme="auto-theme"] {
+    --header-bg: var(--global-primary-color);
+    --header-logo-bg: var(--global-primary-color);
+    --header-logo-text: var(--global-primary-contrast);
+    --header-text: var(--global-primary-contrast);
+    --header-hover-bg: var(--global-primary-hover);
+}
+
 /** loader */
 .pear-admin-dark .loader-wrapper,
 .pear-admin-dark .loader-wrapper .loader {
@@ -22,15 +52,25 @@
 }
 
 .pear-admin-dark .layui-header.auto-theme .layui-logo .title {
-    color: #ffffff !important;
+    color: var(--global-primary-contrast) !important;
 }
 
 .pear-admin-dark .layui-header {
     border: 1px solid rgba(0, 0, 0, .40) !important;
 }
 
-.pear-admin-dark .layui-header .layui-nav * {
+.pear-admin-dark .layui-header .layui-nav .layui-nav-item > a,
+.pear-admin-dark .layui-header .layui-nav .layui-nav-item > a:hover {
+    color: var(--header-text) !important;
+}
+
+.pear-admin-dark .layui-header .layui-nav .layui-nav-child a {
     color: #ffffff !important;
+}
+
+.pear-admin-dark .layui-header .layui-nav .layui-nav-child dd.layui-this {
+    background-color: rgba(255, 255, 255, .08);
+    color: #ffffff;
 }
 
 .pear-admin-dark .layui-header .layui-nav .layui-nav-child {
@@ -44,11 +84,11 @@
 }
 
 .pear-admin-dark .layui-header .pear-nav-control .layui-this a{
-    background-color: #0c0c0c !important;
+    background-color: rgba(0, 0, 0, .12) !important;
 }
 
 .pear-admin-dark .auto-theme .layui-logo .title{
-    color: var(--global-primary-color) !important;
+    color: var(--global-primary-contrast) !important;
 }
 
 /** side */
@@ -75,11 +115,17 @@
     color: rgba(255,255,255,.7) !important;
 }
 
-.pear-admin-dark .layui-side .layui-side-scroll .layui-nav .layui-nav-child dd.layui-this a,
 .pear-admin-dark .layui-side .layui-side-scroll .layui-nav .layui-nav-itemed > a,
 .pear-admin-dark .layui-side .layui-side-scroll .layui-nav .layui-nav-itemed > a > .layui-nav-more,
 .pear-admin-dark .layui-side .layui-side-scroll .layui-nav .layui-nav-item > a:hover {
     color: #ffffff !important;
+}
+
+.pear-admin-dark .layui-side .layui-side-scroll .layui-nav .layui-this > a,
+.pear-admin-dark .layui-side .layui-side-scroll .layui-nav .layui-this > a:hover,
+.pear-admin-dark .layui-side .layui-side-scroll .layui-nav .layui-nav-child dd.layui-this a,
+.pear-admin-dark .layui-side .layui-side-scroll .layui-nav .layui-nav-child dd.layui-this a:hover {
+    color: var(--menu-active-text) !important;
 }
 
 /** body */
@@ -135,6 +181,11 @@
     color: #ffffff;
 }
 
+.pear-admin-dark .select-color-item {
+    border: 1px solid rgba(255, 255, 255, .18);
+    box-sizing: border-box;
+}
+
 /** search */
 .pear-admin-dark .menu-search-no-data {
     color: #ffffff;
@@ -175,6 +226,19 @@
 /** layer */
 .pear-admin-dark .layui-layer {
     background-color: #141414;
+}
+
+.pear-admin-dark .layui-layer-content {
+    color: rgba(255, 255, 255, .85);
+}
+
+.pear-admin-dark .pear-danger-header {
+    color: #f08a8a;
+}
+
+.pear-admin-dark .pear-danger-tip {
+    color: #e8b4b4;
+    background-color: rgba(217, 59, 59, .14);
 }
 
 .pear-admin-dark .layui-layer-msg {
