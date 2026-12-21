@@ -33,18 +33,19 @@ function Response.ok(res, data)
   })
 end
 
----comment 统一失败响应: HTTP `code` `{code=code,success=false,msg=msg,data=null}`
+---comment 统一失败响应: HTTP `code` `{code=code,success=false,msg=msg,data=data|null}`
 ---@param res Lua.Httpd.Server.Response
 ---@param code integer @HTTP 状态码 (400/401/403/404/405/409/500/503 等)
 ---@param msg string @错误信息(面向调用方, 不泄漏 SQL/内部细节)
-function Response.fail(res, code, msg)
+---@param data? any @错误附加数据 (nil 编码为 JSON null)
+function Response.fail(res, code, msg, data)
   Response.security_headers(res)
   res:append('Content-Type', 'application/json; charset=utf-8')
   local body = ccjson.encode({
     code = code,
     success = false,
     msg = msg or '',
-    data = ccjson.null,
+    data = data == nil and ccjson.null or data,
   })
   -- Response 没有公开的 setcode: throw 会设置状态码并发送原始 body (headers 已在上面 append)
   res:throw(code, body)
@@ -100,7 +101,7 @@ function Response.send_result(res, result)
   if result.code == 200 then
     Response.ok(res, result.data)
   else
-    Response.fail(res, result.code, result.msg or '请求失败')
+    Response.fail(res, result.code, result.msg or '请求失败', result.data)
   end
 end
 

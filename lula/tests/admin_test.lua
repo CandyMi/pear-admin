@@ -531,11 +531,15 @@ do
   eq(st5.user_queries, 1, 'login disabled queried once')
 
   local svc6, st6 = make_auth_env({ challenge_affected = 0 })
-  eq(svc6:login({ username = 'a', password = 'p', nonce = 'n', state = 's' }).code, 401, 'login replay -> 401')
+  local r6 = svc6:login({ username = 'a', password = 'p', nonce = 'n', state = 's' })
+  eq(r6.code, 401, 'login replay -> 401')
+  check(r6.data ~= nil and r6.data.reason == 'challenge_invalid', 'login replay reason')
   eq(st6.user_queries, 0, 'login replay no user query')
 
   local svc7, st7 = make_auth_env({ })
-  eq(svc7:login({ username = 'a', password = 'p', nonce = 'n' }).code, 401, 'login missing state -> 401')
+  local r7 = svc7:login({ username = 'a', password = 'p', nonce = 'n' })
+  eq(r7.code, 401, 'login missing state -> 401')
+  check(r7.data ~= nil and r7.data.reason == 'challenge_invalid', 'login missing state reason')
   eq(st7.challenge_consumed, 0, 'login missing state no consume')
   check(svc7:login({ username = '', password = 'p', nonce = 'n' }).code == 400, 'login missing username -> 400')
   check(svc7:login({ username = 'a', password = 'p' }).code == 400, 'login missing nonce -> 400')

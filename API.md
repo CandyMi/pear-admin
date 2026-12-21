@@ -640,7 +640,7 @@ layui.use(['echarts'], function () {
 
 ## 后端管理接口（lula/lualib/admin）
 
-后端接口前缀 `/api/admin`，统一响应 `{ code, success, msg, data }`，除 `init`/`login-init`/`login`/`logout` 外均需登录，并按 RBAC 权限码校验（超管 `is_super=true` 直接放行，无权限返回 403）。
+后端接口前缀 `/api/admin`，统一响应 `{ code, success, msg, data }`，除 `init`/`login-init`/`login`/`logout` 外均需登录，并按 RBAC 权限码校验（超管 `is_super=true` 直接放行，无权限返回 403）。失败响应可携带机器可读的 `data`（如登录 challenge 失效时 `data.reason = 'challenge_invalid'`，登录页据此自动重新获取 nonce 并重试一次）。
 
 **约定**：查询接口一律 `GET`（筛选/分页走 query string），写操作统一 `POST` + JSON 请求体（与 `http/security.lua` 的 POST 来源校验 `X-Requested-With` / Origin 白名单一致）。列表接口返回 `{ list, total, page, limit }`。
 

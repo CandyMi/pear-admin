@@ -69,6 +69,43 @@
 			var $ = layui.jquery;
 			var $btn = $('.login');
 			var nonce = '';
+			// 登录 challenge 复用: 同标签页刷新时复用未过期 nonce, 避免每次刷新都调用 login-init
+			var NONCE_KEY = 'lula-admin:login-nonce';
+			var NONCE_TTL = 295 * 1000;       // 服务端 challenge TTL 为 300s, 留出少量余量
+			var NONCE_MIN_LEFT = 30 * 1000;   // 剩余有效期不足 30s 不复用
+
+			// 读取缓存的 nonce (sessionStorage 不可用/内容非法时返回空串, 回退为重新 login-init)
+			function readCachedNonce() {
+				try {
+					var raw = window.sessionStorage.getItem(NONCE_KEY);
+					if (!raw) {
+						return '';
+					}
+					var saved = JSON.parse(raw);
+					if (saved && typeof saved.nonce === 'string' && saved.nonce !== '' &&
+						typeof saved.exp === 'number' && saved.exp - Date.now() > NONCE_MIN_LEFT) {
+						return saved.nonce;
+					}
+					window.sessionStorage.removeItem(NONCE_KEY);
+				} catch (e) {}
+				return '';
+			}
+
+			function saveCachedNonce(value) {
+				try {
+					window.sessionStorage.setItem(NONCE_KEY, JSON.stringify({
+						nonce: value,
+						exp: Date.now() + NONCE_TTL
+					}));
+				} catch (e) {}
+			}
+
+			function clearCachedNonce() {
+				nonce = '';
+				try {
+					window.sessionStorage.removeItem(NONCE_KEY);
+				} catch (e) {}
+			}
 
 			// 读取接口前缀配置 (api.base), 缺省/空保持同源 /api/admin
 			var config = yaml.load('config/pear.config.yml') || {};
@@ -96,11 +133,23 @@
 				}
 			}
 
-			function loadNonce() {
+			// force 为真时忽略本地缓存, 强制重新 login-init (刷新 state Cookie 与 nonce)
+			function loadNonce(force) {
+				if (!force) {
+					var cached = readCachedNonce();
+					if (cached) {
+						nonce = cached;
+						return Promise.resolve();
+					}
+				}
+				clearCachedNonce();
 				return auth.loginInit().then(function (data) {
 					nonce = data && data.nonce ? data.nonce : '';
+					if (nonce) {
+						saveCachedNonce(nonce);
+					}
 				}).catch(function (err) {
-					nonce = '';
+					clearCachedNonce();
 					if (err && err.code === 409) {
 						location.replace('/init.html');
 						return;
@@ -109,7 +158,12 @@
 				});
 			}
 
-			// 未初始化时跳转初始化页, 已初始化则获取登录一次性 nonce
+			// challenge 失效 (过期 / state Cookie 被覆盖 / 已消费): 后端在 data.reason 返回原因码
+			function isChallengeInvalid(err) {
+				return !!(err && err.data && err.data.reason === 'challenge_invalid');
+			}
+
+			// 未初始化时跳转初始化页, 已初始化则获取登录一次性 nonce (优先复用未过期缓存)
 			auth.initStatus().then(function (data) {
 				if (data && data.initialized === false) {
 					location.replace('/init.html');
@@ -120,6 +174,42 @@
 				popup.failure((err && err.msg) || '服务不可用，请稍后重试');
 			});
 
+			// 登录提交: challenge 失效时自动重新 login-init 并重试一次
+			function submitLogin(username, password, retried) {
+				setLoading(true);
+				auth.login({
+					username: username,
+					password: password,
+					nonce: nonce
+				}).then(function () {
+					clearCachedNonce();
+					var target = auth.resolveRedirect();
+					popup.success('登录成功', function () {
+						location.href = target;
+					});
+				}).catch(function (err) {
+					if (err && err.code === 409) {
+						clearCachedNonce();
+						setLoading(false);
+						location.replace('/init.html');
+						return;
+					}
+					if (!retried && isChallengeInvalid(err)) {
+						clearCachedNonce();
+						return loadNonce(true).then(function () {
+							if (nonce) {
+								return submitLogin(username, password, true);
+							}
+							setLoading(false);
+						});
+					}
+					clearCachedNonce();
+					setLoading(false);
+					popup.failure((err && err.msg) || '登录失败');
+					loadNonce(true);
+				});
+			}
+
 			// 登 录 提 交
 			form.on('submit(login)', function (data) {
 				var field = data.field || {};
@@ -129,29 +219,10 @@
 				}
 				if (!nonce) {
 					popup.warning('登录请求未就绪，请稍后重试');
-					loadNonce();
+					loadNonce(true);
 					return false;
 				}
-				setLoading(true);
-				auth.login({
-					username: field.username,
-					password: field.password,
-					nonce: nonce
-				}).then(function () {
-					var target = auth.resolveRedirect();
-					popup.success('登录成功', function () {
-						location.href = target;
-					});
-				}).catch(function (err) {
-					setLoading(false);
-					nonce = '';
-					if (err && err.code === 409) {
-						location.replace('/init.html');
-						return;
-					}
-					popup.failure((err && err.msg) || '登录失败');
-					loadNonce();
-				});
+				submitLogin(field.username, field.password, false);
 				return false;
 			});
 

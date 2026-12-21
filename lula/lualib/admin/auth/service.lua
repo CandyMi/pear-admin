@@ -147,8 +147,10 @@ function Service:login(input)
     return Result.fail(409, '系统尚未初始化', clear_state)
   end
 
+  local invalid_challenge = { reason = 'challenge_invalid' }
+
   if state == '' then
-    return Result.fail(401, '登录请求已失效，请刷新后重试', clear_state)
+    return Result.fail(401, '登录请求已失效，请刷新后重试', clear_state, invalid_challenge)
   end
 
   -- 原子消费 challenge: 必须 affected_rows == 1 才继续 (防重放/防跨站登录)
@@ -159,7 +161,7 @@ function Service:login(input)
     return Result.fail(500, '服务器内部错误', clear_state)
   end
   if (tonumber(upd.affected_rows) or 0) ~= 1 then
-    return Result.fail(401, '登录请求已失效，请刷新后重试', clear_state)
+    return Result.fail(401, '登录请求已失效，请刷新后重试', clear_state, invalid_challenge)
   end
 
   local rows, qerr = self.user:find_by_username(username)
