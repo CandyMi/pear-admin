@@ -3,7 +3,7 @@ logo:
   ## 网站名称
   title: "Lula Admin"
   ## 网站图标
-  image: "admin/images/logo.png"
+  image: "admin/images/logo.svg"
 ## 菜单配置
 menu: 
   ## 菜单数据: 在线菜单由后端 /api/admin/menu 按当前用户角色权限返回

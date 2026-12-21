@@ -1,7 +1,7 @@
 {
 	"logo": {
 		"title": "Lula Admin",
-		"image": "admin/images/logo.png"
+		"image": "admin/images/logo.svg"
 	},
 	"menu": {
 		"data": "",

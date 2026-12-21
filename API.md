@@ -442,7 +442,7 @@ layui.use(['qrcode'], function () {
         text: 'https://www.pearadmin.com',
         size: 200,
         level: 'M',
-        logo: '../../admin/images/logo.png',
+        logo: '../../admin/images/logo.svg',
         logoSize: 0.22
     });
 
