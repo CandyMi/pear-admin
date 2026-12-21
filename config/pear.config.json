@@ -112,7 +112,7 @@
 		"footer": false
 	},
 	"header": {
-		"message": "admin/data/message.json"
+		"message": false
 	},
 	"api": {
 		"base": "/api/admin"

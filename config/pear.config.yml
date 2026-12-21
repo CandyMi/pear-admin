@@ -112,7 +112,7 @@ other:
 ## 头部配置
 header:
   ## 站内消息，通过 false 设置关闭
-  message: "admin/data/message.json"
+  message: false
 ## 后端接口配置
 api:
   ## 接口基础前缀；缺省或空时为同源 /api/admin
