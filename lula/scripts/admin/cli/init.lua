@@ -43,10 +43,12 @@ function M.run(ctx, opts)
     end
   end
   print(string.format("[lula_admin] init: runtime=%s src=%s ok", runtime, src))
-  print("[lula_admin] 下一步: 1) 在 MySQL 中导入 " .. Path.join(runtime, "sql/admin.sql"))
+  print("[lula_admin] 下一步: 1) 导入基础表结构 (建库/建表, 不写种子数据): ./cli sql 或在 MySQL 中导入 "
+    .. Path.join(runtime, "sql/admin.sql"))
   print("[lula_admin]         2) 按需创建 " .. Path.join(runtime, "config/admin.json")
     .. " (可从 admin.example.json 复制)")
-  print("[lula_admin]         3) 在 runtime 目录执行: lula scripts/admin/cli.lua run 或 pm2 start ecosystem.config.js")
+  print("[lula_admin]         3) 在 runtime 目录执行: ./cli run (Windows: cli.cmd run) 或 pm2 start ecosystem.config.js")
+  print("[lula_admin]         4) 访问 /init.html 创建首个管理员 (同时写入 sql/seed.sql 内置种子数据)")
   return 0
 end
 

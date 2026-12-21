@@ -1,10 +1,12 @@
 -- lula/scripts/admin/cli.lua — lula_admin 跨平台 CLI 入口 (脚手架 / 运维子命令)
 --
+-- 推荐通过 runtime 根包装脚本调用: ./cli <command> [options] (Windows: cli.cmd <command> [options])
+-- 等价直接调用 (cwd 需为 runtime): ./lula scripts/admin/cli.lua <command> [options]
 -- 由 lula 宿主运行: <lula> scripts/admin/cli.lua <command> [options]
 -- 宿主把 argv 经 ... 传入 (没有 arg 全局表), 入口最后必须显式 os.exit (宿主事件循环不会自行结束)。
 -- 子命令实现位于同目录 cli/<command>.lua, 公共模块位于 cli/{args,path,fs,env}.lua。
 -- 最低骨架要求: lula 宿主支持参数透传 (...)。
--- 用法: cli.lua --help / cli.lua <command> --help
+-- 用法: ./cli --help / ./cli <command> --help
 
 local function script_path()
   local info = debug and debug.getinfo and debug.getinfo(1, 'S')
@@ -39,7 +41,7 @@ local Path = require 'cli.path'
 local Fs = require 'cli.fs'
 local Env = require 'cli.env'
 
-local COMMANDS = { 'init', 'sync', 'link', 'web', 'sql', 'passwd', 'test', 'run', 'doctor' }
+local COMMANDS = { 'init', 'sync', 'link', 'web', 'sql', 'migrate', 'passwd', 'test', 'run', 'doctor' }
 
 local function fail(msg, code)
   io.stderr:write('[lula_admin cli] ' .. tostring(msg) .. '\n')
@@ -58,7 +60,7 @@ local function overview(exe)
   local lines = {
     'lula_admin cli — runtime 脚手架/运维命令 (跨平台)',
     '',
-    '用法: ' .. exe .. ' scripts/admin/cli.lua <command> [options]',
+    '用法: ./cli <command> [options]   (Windows: cli.cmd <command> [options]; 等价: ' .. exe .. ' scripts/admin/cli.lua <command> [options])',
     '',
     '命令:',
   }
@@ -74,10 +76,10 @@ local function overview(exe)
   lines[#lines + 1] = '  -h, --help          显示帮助'
   lines[#lines + 1] = ''
   lines[#lines + 1] = '示例:'
-  lines[#lines + 1] = '  ' .. exe .. ' scripts/admin/cli.lua init --runtime <runtime> --src <admin源码>'
-  lines[#lines + 1] = '  ' .. exe .. ' scripts/admin/cli.lua sync --src <admin源码> --runtime <runtime>'
-  lines[#lines + 1] = '  ' .. exe .. ' scripts/admin/cli.lua test'
-  lines[#lines + 1] = '  ' .. exe .. ' scripts/admin/cli.lua run'
+  lines[#lines + 1] = '  ./cli init --runtime <runtime> --src <admin源码>'
+  lines[#lines + 1] = '  ./cli sync --src <admin源码> --runtime <runtime>'
+  lines[#lines + 1] = '  ./cli test'
+  lines[#lines + 1] = '  ./cli run'
   return table.concat(lines, '\n')
 end
 
@@ -127,7 +129,7 @@ local function main(...)
 
   local name = table.remove(argv, 1)
   if name:sub(1, 1) == '-' then
-    fail('未知命令或选项: ' .. name .. ' (运行 cli.lua --help 查看用法)', 2)
+    fail('未知命令或选项: ' .. name .. ' (运行 ./cli --help 查看用法)', 2)
   end
   if not name:match('^[%w_%-]+$') then
     fail('非法命令名: ' .. tostring(name), 2)

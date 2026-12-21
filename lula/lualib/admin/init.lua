@@ -4,7 +4,7 @@
 --   local Admin = require "admin"
 --   local app = Admin({ config = cfg, db = db })
 --   app:register(server)
--- 依赖可注入 (password / menu_builder / web_root), 便于测试。
+-- 依赖可注入 (password / menu_builder / web_root / seed), 便于测试。
 -- 路由入口: http/api.lua (/api/admin/*) 与 http/pages.lua (入口页面)。
 -- 用法: local Admin = require "admin"; local app = Admin({ config = cfg, db = db })
 
@@ -17,6 +17,7 @@ local RepoRbac = require "admin.repo.rbac"
 local RepoLog = require "admin.repo.log"
 local RepoSetting = require "admin.repo.setting"
 local Password = require "admin.auth.password"
+local Seed = require "admin.auth.seed"
 local Session = require "admin.auth.session"
 local Bootstrap = require "admin.auth.bootstrap"
 local AuthService = require "admin.auth.service"
@@ -42,6 +43,7 @@ local type = type
 ---@field password? Lua.Admin.Auth.Password
 ---@field menu_builder? Lua.Admin.Menu.Builder
 ---@field web_root? string @默认取 config.web_root
+---@field seed? Lua.Admin.Auth.Seed
 
 ---@class Lua.Admin.App
 ---@field config Lua.Admin.Config
@@ -49,6 +51,7 @@ local type = type
 ---@field web_root string
 ---@field allowed_origins table<string, boolean> @可信跨源 Origin 集合
 ---@field password Lua.Admin.Auth.Password
+---@field seed Lua.Admin.Auth.Seed
 ---@field session Lua.Admin.Auth.Session
 ---@field bootstrap Lua.Admin.Auth.Bootstrap
 ---@field auth Lua.Admin.Auth.Service
@@ -98,7 +101,9 @@ function App:init(opt)
   }
 
   local password = opt.password or Password()
+  local seed = opt.seed or Seed()
   self.password = password
+  self.seed = seed
   self.session = Session({
     auth = repos.auth,
     rbac = repos.rbac,
@@ -109,6 +114,7 @@ function App:init(opt)
     meta = repos.meta,
     user = repos.user,
     password = password,
+    seed = seed,
     config = opt.config,
   })
   self.auth = AuthService({

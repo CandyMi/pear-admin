@@ -5,13 +5,15 @@ lula_admin 是基于 lula 框架的后台管理服务端业务模块（本目录
 ## 概念与分层
 
 - **lula 骨架**（框架提供）：`lula`（Windows 为 `lula.exe`）+ 同目录平台动态库 + 框架 `lualib/`、`scripts/`。来自 lula 仓库的构建产物（`cmake --build build` 后的 `build/`）或平台发布包。
-- **admin 业务源码**（本目录，唯一源码位置）：`lula/lualib/admin/`、`lula/scripts/admin/`、`lula/tests/`、`lula/config/admin.example.json`、`lula/sql/admin.sql`、`lula/ecosystem.config.js`。
-- **runtime**（任意路径、目录名任意，不入库）：骨架 + 安装进来的 `lualib/admin`、`scripts/admin`、配置示例、SQL 脚本、PM2 配置、回归测试 + 前端白名单 `web/` + 实际配置 `config/admin.json`。本地现有的 `app/` 只是某个 runtime 实例。
+- **admin 业务源码**（本目录，唯一源码位置）：`lula/cli`、`lula/cli.cmd`（CLI 包装脚本）、`lula/lualib/admin/`、`lula/scripts/admin/`、`lula/tests/`、`lula/config/admin.example.json`、`lula/sql/admin.sql`、`lula/sql/seed.sql`、`lula/sql/migrations/`、`lula/ecosystem.config.js`。
+- **runtime**（任意路径、目录名任意，不入库）：骨架 + 安装进来的 `cli` / `cli.cmd`（CLI 包装脚本）、`lualib/admin`、`scripts/admin`、配置示例、SQL 脚本与迁移、PM2 配置、回归测试 + 前端白名单 `web/` + 实际配置 `config/admin.json`。本地现有的 `app/` 只是某个 runtime 实例。
 
 ## 目录结构
 
 ```
 lula/
+├── cli                                # POSIX CLI 包装脚本 (同步到 runtime 根, +x): ./cli <command> [options]
+├── cli.cmd                            # Windows CLI 包装脚本 (同步到 runtime 根): cli.cmd <command> [options]
 ├── lualib/admin/                      # 后台业务模块（唯一源码位置）
 │   ├── init.lua                       # 组合根: Admin({ config, db }):register(server)
 │   ├── config.lua / db.lua            # 配置与 MySQL 连接池封装
@@ -22,16 +24,18 @@ lula/
 │   ├── menu/                          # builder（菜单树构建）/ service
 │   └── http/                          # request / response / cookie / security / router / guard / api / routes / pages / timing
 ├── scripts/admin/
-│   ├── cli.lua                        # 跨平台 CLI 入口: <lula> scripts/admin/cli.lua <command> [options]
+│   ├── cli.lua                        # 跨平台 CLI 入口: lula scripts/admin/cli.lua <command> [options] (由 cli/cli.cmd 包装)
 │   ├── cli/                           # CLI 子命令与公共模块
 │   │   ├── args.lua                   # 参数解析 (--key value / --key=value / 布尔开关 / --help)
 │   │   ├── path.lua                   # 跨平台路径工具 ('/' 规范化、盘符、可执行名)
 │   │   ├── fs.lua                     # 目录复制/删除/链接等 (基于框架 ccfs)
 │   │   ├── env.lua                    # runtime / 源码 / 前端目录定位 (不写死目录名)
-│   │   ├── init.lua / sync.lua / link.lua / web.lua / sql.lua / passwd.lua / test.lua / run.lua / doctor.lua
-│   └── httpd.lua                      # 兼容启动入口: 等价于 `cli.lua run`
+│   │   ├── init.lua / sync.lua / link.lua / web.lua / sql.lua / migrate.lua / passwd.lua / test.lua / run.lua / doctor.lua
+│   └── httpd.lua                      # 兼容启动入口: 等价于 `./cli run`
 ├── config/admin.example.json          # 运行配置示例
-├── sql/admin.sql                      # MySQL 表结构与种子数据（同步到 runtime/sql/）
+├── sql/admin.sql                      # MySQL 基础表结构（建库/建表, 同步到 runtime/sql/）
+├── sql/seed.sql                       # 内置种子数据（角色/权限/设置; init.html 初始化管理员时由后端事务内执行）
+├── sql/migrations/                    # 数据库增量迁移脚本（约定见 sql/migrations/README.md, 由 migrate 执行）
 ├── ecosystem.config.js                # PM2 配置（同步到 runtime 根）
 └── tests/
     ├── admin_test.lua                 # 后台回归测试（无需 MySQL）
@@ -43,63 +47,73 @@ lula/
 前提：已准备好 lula 骨架目录（含 `lualib/ccompatible.lua`、`scripts/` 与平台可执行文件），且宿主为支持参数透传（`...`）的新版 lula。
 
 1. 准备任意目录作为 runtime（示例 `/srv/lula-admin`），放入 lula 骨架。
-2. 在 runtime 目录执行初始化，把 admin 业务源码、配置示例、SQL 脚本、PM2 配置、回归测试与前端白名单资源装入 runtime：
+2. 在 runtime 目录执行初始化，把 admin 业务源码、CLI 包装脚本 `cli` / `cli.cmd`、配置示例、SQL 脚本、PM2 配置、回归测试与前端白名单资源装入 runtime：
 
 ```bash
 cd /srv/lula-admin
-./lula scripts/admin/cli.lua init --runtime . --src /path/to/repo/lula --web /path/to/repo
+./cli init --runtime . --src /path/to/repo/lula --web /path/to/repo
 ```
 
 Windows 下使用 `lula.exe`：
 
 ```bat
 cd /d C:\srv\lula-admin
-lula.exe scripts\admin\cli.lua init --runtime . --src C:\work\repo\lula --web C:\work\repo
+cli.cmd init --runtime . --src C:\work\repo\lula --web C:\work\repo
 ```
 
 3. 创建 `config/admin.json`（可从 `config/admin.example.json` 复制，配置 DB 与 `init_token`）。
-4. 导入数据库（建库、建表与种子数据）：
+4. 导入数据库基础表结构（只建库/建表，不写入种子数据）：
 
 ```bash
 cd /srv/lula-admin
-./lula scripts/admin/cli.lua sql
+./cli sql
 ```
 
-`sql` 使用 `config/admin.json` 的 `db` 配置连接 MySQL，默认导入 `<runtime>/sql/admin.sql`（可用 `--file FILE` 指定其他 SQL 文件）；也可用 `mysql` 客户端手动导入（`mysql -h <host> -P <port> -u <user> -p < sql/admin.sql`）。
+`sql` 使用 `config/admin.json` 的 `db` 配置连接 MySQL，默认导入 `<runtime>/sql/admin.sql`（基础表结构，可用 `--file FILE` 指定其他 SQL 文件）；也可用 `mysql` 客户端手动导入（`mysql -h <host> -P <port> -u <user> -p < sql/admin.sql`）。
 5. 运行 `test` / `doctor` 检查，再启动服务：
 
 ```bash
 cd /srv/lula-admin
-./lula scripts/admin/cli.lua test
-./lula scripts/admin/cli.lua doctor
-./lula scripts/admin/cli.lua run
+./cli test
+./cli doctor
+./cli run
 # 或使用 PM2 托管（ecosystem.config.js 已随 init 同步到 runtime 根）
 pm2 start ecosystem.config.js
 ```
 
+6. 启动后访问 `http://<host>:<port>/init.html` 创建首个管理员：初始化事务内会执行 `<runtime>/sql/seed.sql` 写入内置角色 / 菜单权限 / 角色授权 / 系统设置（`sql/seed.sql` 由后端按 cwd 相对路径读取，需在 runtime 目录内启动），并绑定超级管理员；初始化完成后通过 `/login.html` 登录。
+7. 如存在增量迁移脚本（`sql/migrations/*.sql`），初始化完成后按需执行：
+
+```bash
+cd /srv/lula-admin
+./cli migrate
+```
+
 说明：
 
-- `init` 不会生成或复制 lula 框架骨架，也不会创建/覆盖 `config/admin.json`；重复执行是幂等的（同步安装 admin 源码、SQL 脚本、PM2 配置与前端白名单，不触碰实际配置与 `web/` 中白名单外文件）。
+- `init` 不会生成或复制 lula 框架骨架，也不会创建/覆盖 `config/admin.json`；重复执行是幂等的（同步安装 CLI 包装脚本 `cli` / `cli.cmd`、admin 源码、SQL 脚本（admin.sql / seed.sql / migrations）、PM2 配置与前端白名单，不触碰实际配置与 `web/` 中白名单外文件）。
 - 默认使用复制（跨平台）；`--link` 仅在 POSIX（macOS/Linux）下创建符号链接，`--no-web` 可跳过前端同步。
 - 若前端源目录不在自动探测范围内，使用 `--web <前端静态资源根目录>` 指定。
-- **cwd 约束**：lula 宿主默认 `package.path` 相对 cwd（`scripts/?.lua`、`lualib/?.lua`），后端的默认配置路径 `config/admin.json` 与 `web_root: "./web"` 也相对 cwd 解析，因此运行 lula 时 cwd 必须是包含 `lualib/` 的骨架目录（推荐就是目标 runtime）。`test`、`run`、`sql` 与 `passwd` 必须在目标 runtime 目录内执行；`init`、`sync`、`link`、`web`、`doctor` 可用 `--runtime <dir>` 指向其他 runtime。
+- **CLI 包装脚本**：`lula/cli`（POSIX sh）与 `lula/cli.cmd`（Windows cmd）随 `sync`/`init`/`link` 复制到 `<runtime>/cli`、`<runtime>/cli.cmd`（`cli` 在 POSIX 保留可执行权限），内部转发到 `scripts/admin/cli.lua`（`cli` 通过脚本所在目录定位同目录的 `lula` 与 `scripts/admin/cli.lua`，不依赖 PATH/shebang）。在 runtime 目录内执行 `./cli <command> [options]`（Windows：`cli.cmd <command> [options]`）；等价直接调用 `./lula scripts/admin/cli.lua <command> [options]`。
+- **cwd 约束**：lula 宿主默认 `package.path` 相对 cwd（`scripts/?.lua`、`lualib/?.lua`），后端的默认配置路径 `config/admin.json` 与 `web_root: "./web"` 也相对 cwd 解析，因此运行 lula 时 cwd 必须是包含 `lualib/` 的骨架目录（推荐就是目标 runtime）。`test`、`run`、`sql`、`migrate` 与 `passwd` 必须在目标 runtime 目录内执行；`init`、`sync`、`link`、`web`、`doctor` 可用 `--runtime <dir>` 指向其他 runtime。初始化管理员时后端按 cwd 相对路径读取 `sql/seed.sql`，因此服务启动目录须为 runtime 根。
 - **PM2 配置**：`ecosystem.config.js` 随 `sync`/`init`/`link` 复制到 `<runtime>/ecosystem.config.js`，在 runtime 目录执行 `pm2 start ecosystem.config.js`。其 `cwd` 默认取本文件所在目录（已同步到 runtime 时即该 runtime；从源码目录直接启动时回退 `<repo>/app`），可用环境变量 `LULA_ADMIN_RUNTIME` 覆盖；默认 `LULA_ADMIN_CONFIG=<runtime>/config/admin.json`，日志写入 `<runtime>/logs/`。
 
 ## CLI 子命令
 
-全局：`--debug` 出错时输出完整堆栈；`-h, --help` 显示帮助（也可用 `cli.lua help <command>`）。
+全局：`--debug` 出错时输出完整堆栈；`-h, --help` 显示帮助（也可用 `./cli help <command>`）。
 
 | 子命令 | 用法 | 说明 |
 | --- | --- | --- |
-| `init` | `init --runtime DIR [--src DIR] [--web DIR] [--link] [--no-web]` | 初始化 runtime：安装 admin 源码 + 配置示例 + SQL 脚本 + PM2 配置 + 回归测试 + 前端白名单资源（要求 runtime 已有 lula 骨架） |
-| `sync` | `sync [--src DIR] [--runtime DIR]` | 白名单复制 admin 源码：`lualib/admin`、`scripts/admin`、`config/admin.example.json`、`sql/admin.sql`、`ecosystem.config.js`、`tests/{admin_test,cli_test}.lua` |
-| `link` | `link [--src DIR] [--runtime DIR]` | 开发期符号链接 `lualib/admin`、`scripts/admin`（仅 POSIX；配置示例、SQL 脚本、PM2 配置与测试仍按文件同步） |
+| `init` | `init --runtime DIR [--src DIR] [--web DIR] [--link] [--no-web]` | 初始化 runtime：安装 admin 源码 + CLI 包装脚本 `cli` / `cli.cmd` + 配置示例 + SQL 脚本（admin.sql / seed.sql / migrations）+ PM2 配置 + 回归测试 + 前端白名单资源（要求 runtime 已有 lula 骨架） |
+| `sync` | `sync [--src DIR] [--runtime DIR]` | 白名单复制 admin 源码：`cli`、`cli.cmd`（runtime 根包装脚本）、`lualib/admin`、`scripts/admin`、`config/admin.example.json`、`sql/admin.sql`、`sql/seed.sql`、`sql/migrations/`、`ecosystem.config.js`、`tests/{admin_test,cli_test}.lua` |
+| `link` | `link [--src DIR] [--runtime DIR]` | 开发期符号链接 `lualib/admin`、`scripts/admin`（仅 POSIX；`cli` / `cli.cmd` 包装脚本、配置示例、SQL 脚本、PM2 配置与测试仍按文件同步） |
 | `web` | `web [--src REPO] [--runtime DIR] [--dst DIR]` | 同步前端白名单（`index.html`、`login.html`、`init.html`、`component/`、`admin/`、`view/`、`config/`）到 `<runtime>/web` |
-| `sql` | `sql [--runtime DIR] [--file FILE]` | 使用 `config/admin.json` 的数据库配置导入 SQL（默认 `<runtime>/sql/admin.sql`），自动建库、建表与写入种子数据（无需 `mysql` 客户端；需在 runtime 目录内执行） |
+| `sql` | `sql [--runtime DIR] [--file FILE]` | 使用 `config/admin.json` 的数据库配置导入 SQL（默认 `<runtime>/sql/admin.sql`），自动建库、建表（**不写入种子数据**；内置角色/权限/系统设置在 init.html 初始化管理员时由 `sql/seed.sql` 写入；无需 `mysql` 客户端；需在 runtime 目录内执行） |
+| `migrate` | `migrate [--runtime DIR] [--dir DIR] [--status] [--dry-run]` | 应用 `<runtime>/sql/migrations/*.sql` 增量迁移：按版本升序执行未应用脚本并记录到 `lula_admin_migration`（checksum 校验，已执行脚本被修改会报 drift 并停止）；`--status` 查看状态、`--dry-run` 预演；首次自动建迁移记录表；需在 runtime 目录内执行 |
 | `passwd` | `passwd <password>` | 离线生成用户密码哈希（不连数据库；按当前 `admin.auth.password` 配置生成 `pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>`，stdout 仅输出一行哈希，供开发者手工写入 `lula_admin_user.password_hash` 或管理员重设密码；不传参数时从 stdin 读取，需在 runtime 目录内执行） |
 | `test` | `test [--runtime DIR] [--test FILE]` | 在 runtime 内运行 `tests/cli_test.lua` 与 `tests/admin_test.lua`（无 MySQL） |
 | `run` | `run [--runtime DIR] [--static-ttl SECONDS] [--timing] [--timing-origin ORIGIN]` | 启动 HTTP 服务（等价原 `scripts/admin/httpd.lua`）；`--static-ttl` 设置静态文件 `Expires` 缓存秒数；`--timing` 开启 Server-Timing 接口分段计时，`--timing-origin` 设置 `Timing-Allow-Origin` 白名单（逗号分隔） |
-| `doctor` | `doctor [--runtime DIR]` | 检查骨架、admin 源码、前端、配置示例、SQL 脚本、PM2 配置、测试文件是否齐全 |
+| `doctor` | `doctor [--runtime DIR]` | 检查骨架、admin 源码、CLI 入口与包装脚本、前端、配置示例、SQL 脚本（admin/seed）、迁移目录、PM2 配置、测试文件是否齐全 |
 
 目录定位优先级（`--src`/`--runtime`/--web 之外）：
 
@@ -122,9 +136,9 @@ end)
 
 ## 约定
 
-- **唯一源码位置**：`lula/lualib/admin/`、`lula/scripts/admin/`、`lula/sql/admin.sql` 与 `lula/ecosystem.config.js`。不要直接修改 runtime（如 `app/`）下的副本或链接。
+- **唯一源码位置**：`lula/lualib/admin/`、`lula/scripts/admin/`、`lula/sql/` 与 `lula/ecosystem.config.js`。不要直接修改 runtime（如 `app/`）下的副本或链接。
 - **runtime 目录名/位置不固定**：不要把 `app/` 当作默认位置；脚本与文档通过参数或环境变量指定 runtime。
-- **跨平台**：CLI 为纯 Lua 实现，不依赖 shell 语法；路径统一用 `/` 规范化（兼容 Windows 盘符），Windows 宿主可执行文件为 `lula.exe`，开发链接仅在 POSIX 可用（Windows 使用 `sync`）。
+- **跨平台**：CLI 为纯 Lua 实现，不依赖 shell 语法；路径统一用 `/` 规范化（兼容 Windows 盘符），Windows 宿主可执行文件为 `lula.exe`（通过 `cli.cmd <command>` 或 `lula.exe scripts\admin\cli.lua <command>` 调用），开发链接仅在 POSIX 可用（Windows 使用 `sync`）。
 - **运行 cwd 约束**：见上文「搭建 runtime」说明。
 
 ## 跨源访问（前后端不同源）
@@ -145,11 +159,11 @@ end)
 ## 数据库初始化
 
 1. 配置 `<runtime>/config/admin.json`（可从 `lula/config/admin.example.json` 复制，填写 `db.*` 与 `init_token`）。
-2. 在 runtime 目录执行导入（建库、建表与种子数据，使用 `config/admin.json` 的数据库配置；默认导入 `<runtime>/sql/admin.sql`，可 `--file FILE` 指定其他 SQL 文件）：
+2. 在 runtime 目录执行导入基础表结构（建库/建表，不写种子数据，使用 `config/admin.json` 的数据库配置；默认导入 `<runtime>/sql/admin.sql`，可 `--file FILE` 指定其他 SQL 文件）：
 
 ```bash
 cd <runtime>
-./lula scripts/admin/cli.lua sql
+./cli sql
 ```
 
 也可使用 `mysql` 客户端手动导入（`admin.sql` 内含 `CREATE DATABASE IF NOT EXISTS lula_admin` 与 `USE lula_admin`）：
@@ -158,4 +172,24 @@ cd <runtime>
 mysql -h 127.0.0.1 -P 3306 -u root -p < <runtime>/sql/admin.sql
 ```
 
-3. 启动后访问 `http://<host>:<port>/init.html` 完成初始化。`sql` 子命令要求在该 runtime 目录内执行，且数据库账号需具备建库/建表/写入权限；`admin.sql` 为幂等脚本，可重复导入。
+3. 启动后访问 `http://<host>:<port>/init.html` 完成管理员初始化：同一事务内执行 `<runtime>/sql/seed.sql` 写入内置角色 / 菜单权限 / 角色授权 / 系统设置，并创建管理员、绑定超级管理员；种子失败随事务回滚，可修正后重试。`sql` 子命令要求在该 runtime 目录内执行，且数据库账号需具备建库/建表/写入权限；`admin.sql` 为幂等建表脚本，仅建议用于全新初始化建表。
+
+## 数据库增量迁移
+
+已上线/已有数据的数据库要新增业务表、字段或菜单/权限/角色授权时，使用 `sql/migrations/` 版本化迁移脚本（新环境先 `./cli sql` 建表并通过 `/init.html` 完成初始化写入种子数据，再按需迁移）：
+
+1. 新功能把变更写成 `<repo>/lula/sql/migrations/<版本>_<描述>.sql`（只增不改、自身尽量幂等、禁止 `CREATE DATABASE`/`USE`）；菜单/权限按 `code` Upsert，父子关系用子查询取 `id`，模板与规范见 `lula/sql/migrations/README.md`。
+2. 同步源码到 runtime（`sync`/`init`/`link` 会复制 `sql/seed.sql` 与 `sql/migrations/`）。
+3. 备份后在 runtime 目录执行：
+
+```bash
+cd <runtime>
+./cli migrate --status    # 已执行 / 待执行 / 脚本变更 (drift) / 缺失脚本
+./cli migrate --dry-run   # 预演本次将执行的脚本
+./cli migrate             # 应用全部待执行脚本并写入 lula_admin_migration
+```
+
+- 首次执行 `migrate` 会自动创建 `lula_admin_migration` 表（无需先改库）；执行记录包含 `version`（脚本文件名去 `.sql`）、`checksum`（脚本 sha256）、`applied_at`、`applied_by`。
+- 已执行脚本内容被改动（checksum 不一致）会报 `drift` 并停止；修正请新增迁移脚本。单个脚本执行失败不会写入记录，且 MySQL DDL 无法回滚，脚本需尽量幂等。
+- 新环境：`sql` 建表 → `/init.html` 初始化（写入种子数据）→ 按需 `migrate`；已有环境：同步后直接 `migrate`。
+- 菜单/权限与接口权限码需与后端 `require_perm` 保持一致；超管无需绑定新权限，普通角色按 `role.code` + `permission.code` 授权（也可在后台「权限管理 / 角色管理」临时维护，但多环境一致性以迁移脚本为准）。

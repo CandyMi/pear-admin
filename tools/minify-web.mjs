@@ -11,8 +11,8 @@
 //
 // 注意:
 //   - 只压缩/混淆局部标识符, 不开启属性名混淆; 不处理 HTML 内联 <script>。
-//   - 必须先执行 scripts/admin/cli.lua web 生成 <runtime>/web 明文副本; 本脚本会原地覆盖目标文件,
-//     需要恢复明文时重新运行 scripts/admin/cli.lua web 即可。
+//   - 必须先执行 ./cli web 生成 <runtime>/web 明文副本; 本脚本会原地覆盖目标文件,
+//     需要恢复明文时重新运行 ./cli web 即可。
 //
 // 用法 (在 tools 目录):
 //   npm install
@@ -49,8 +49,8 @@ function printHelp() {
   --src <dir>   指定发布目录 (默认 <runtime>/web: $LULA_ADMIN_RUNTIME > 从当前目录向上探测 runtime > <repo>/app)
   -h, --help    显示帮助
 
-说明: 需要先运行 scripts/admin/cli.lua web 生成最新明文发布文件; 压缩结果会原地覆盖 <runtime>/web。
-      重新运行 scripts/admin/cli.lua web 可恢复明文; 源码目录 (component/ 等) 不受影响。`);
+说明: 需要先运行 ./cli web 生成最新明文发布文件; 压缩结果会原地覆盖 <runtime>/web。
+      重新运行 ./cli web 可恢复明文; 源码目录 (component/ 等) 不受影响。`);
 }
 
 async function walkJs(dir, out = []) {
@@ -130,7 +130,7 @@ async function main() {
 	const srcDir = opts.src ? path.resolve(process.cwd(), opts.src) : path.join(runtimeDir, 'web');
 	const stat = await fs.stat(srcDir).catch(() => null);
 	if (!stat || !stat.isDirectory()) {
-		console.error(`[minify-web] 发布目录不存在: ${srcDir} (先运行 scripts/admin/cli.lua web 生成 <runtime>/web)`);
+		console.error(`[minify-web] 发布目录不存在: ${srcDir} (先运行 ./cli web 生成 <runtime>/web)`);
 		return 1;
 	}
 

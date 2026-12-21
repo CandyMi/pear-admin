@@ -16,6 +16,37 @@ function Fs.attributes(p)
   return ccfs.attributes(p)
 end
 
+---comment 为文件添加可执行权限 (POSIX; Windows 无此概念直接返回 true)
+---@param path string
+---@return boolean
+function Fs.set_executable(path)
+  local osname = (jit and jit.os) or ''
+  if osname == 'Windows' then
+    return true
+  end
+  local escaped = tostring(path):gsub('"', '\\"')
+  local ok, _, code = os.execute('chmod +x "' .. escaped .. '"')
+  return ok == true or ok == 0 or code == 0
+end
+
+---comment 列出目录项名称 (不含 . 与 ..; 失败返回 nil, err)
+---@param dir string
+---@return string[]? names, string? err
+function Fs.list_dir(dir)
+  local list, derr = ccfs.dir(dir)
+  if type(list) ~= 'table' then
+    return nil, '无法读取目录: ' .. tostring(dir) .. (derr and (': ' .. tostring(derr)) or '')
+  end
+  local names = { }
+  for i = 1, #list do
+    local name = list[i]
+    if name ~= '.' and name ~= '..' then
+      names[#names + 1] = name
+    end
+  end
+  return names
+end
+
 ---comment 路径是否存在
 ---@param p string
 ---@return boolean

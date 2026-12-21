@@ -1,6 +1,7 @@
 -- lula/scripts/admin/cli/sync.lua — 子命令: 同步 admin 业务源码到 runtime
 --
--- 白名单: lualib/admin、scripts/admin (整体替换)、config/admin.example.json、sql/admin.sql、ecosystem.config.js、tests/*.lua。
+-- 白名单: cli / cli.cmd (runtime 根包装脚本, POSIX 保留可执行权限)、lualib/admin、scripts/admin (整体替换)、
+--         config/admin.example.json、sql/admin.sql、sql/seed.sql、sql/migrations、ecosystem.config.js、tests/*.lua。
 -- 不触碰 runtime 的 config/admin.json 与 web/。
 
 local Path = require "cli.path"
@@ -8,7 +9,7 @@ local Fs = require "cli.fs"
 local Env = require "cli.env"
 
 local M = {
-  summary = "同步 admin 业务源码到 runtime (lualib/admin、scripts/admin、配置示例、SQL 脚本、PM2 配置、回归测试)",
+  summary = "同步 admin 业务源码到 runtime (lualib/admin、scripts/admin、cli/cli.cmd 包装脚本、配置示例、SQL 脚本(admin/seed)与迁移、PM2 配置、回归测试)",
   usage = "sync [--src DIR] [--runtime DIR]",
   options = {
     { name = "src", type = "string", value = "DIR", desc = "admin 源码根 (含 lualib/admin/init.lua 与 scripts/admin)" },
@@ -18,12 +19,17 @@ local M = {
 
 local SYNC_DIRS = { "lualib/admin", "scripts/admin" }
 local SYNC_FILES = {
+  { path = "cli", required = true, exec = true },
+  { path = "cli.cmd", required = true },
   { path = "config/admin.example.json", required = true },
   { path = "sql/admin.sql", required = true },
+  { path = "sql/seed.sql", required = true },
   { path = "ecosystem.config.js", required = true },
   { path = "tests/admin_test.lua", required = true },
   { path = "tests/cli_test.lua", required = false },
 }
+-- 目录型白名单 (存在则复制; 不删除 runtime 中已有的迁移脚本, 保留历史迁移文件)
+local SYNC_COPY_DIRS = { "sql/migrations" }
 
 ---comment 同步白名单文件 (配置示例、SQL 脚本、PM2 配置与回归测试; 供 sync/link/init 复用)
 ---@param src string
@@ -36,12 +42,26 @@ function M.sync_files(src, runtime, stats)
     local item = SYNC_FILES[i]
     local sp = Path.join(src, item.path)
     if Fs.is_file(sp) then
-      local ok, err = Fs.copy_file_sync(sp, Path.join(runtime, item.path), stats)
+      local dst = Path.join(runtime, item.path)
+      local ok, err = Fs.copy_file_sync(sp, dst, stats)
       if not ok then
         error(err, 0)
       end
+      if item.exec then
+        Fs.set_executable(dst)
+      end
     elseif item.required then
       error("源码文件缺失: " .. sp, 0)
+    end
+  end
+  for i = 1, #SYNC_COPY_DIRS do
+    local rel = SYNC_COPY_DIRS[i]
+    local sp = Path.join(src, rel)
+    if Fs.is_dir(sp) then
+      local ok, err = Fs.copy_tree(sp, Path.join(runtime, rel), stats)
+      if not ok then
+        error(err, 0)
+      end
     end
   end
   return stats

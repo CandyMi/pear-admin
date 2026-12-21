@@ -14,6 +14,10 @@
 --   - 所有表以 `lula_admin_` 开头; Session/Challenge 主键以 `lula_` 开头
 --   - 所有时间字段统一 UTC; 连接后需执行 SET time_zone = '+00:00'
 --   - 密码使用 PBKDF2-HMAC-SHA256 派生并保存为: pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>
+--   - 本文件仅创建数据库与基础表结构 (不写入角色/权限/系统设置等种子数据);
+--     内置种子数据在 sql/seed.sql, 由 init.html 完成管理员初始化时在事务内执行
+--   - 增量变更: 已上线库的表结构/权限/菜单/授权变更放在 sql/migrations/<版本>_<描述>.sql,
+--     由 ./cli migrate 执行并记录到 lula_admin_migration (见 sql/migrations/README.md)
 --   - 会话 Cookie 名: lula_admin_sid (HttpOnly; SameSite=Lax; Path=/)
 --   - 登录 Challenge 绑定 Cookie 名: lula_admin_login_state
 --   - 不写入默认管理员账号, 由 init.html 页面调用初始化接口创建
@@ -40,6 +44,20 @@ CREATE TABLE IF NOT EXISTS `lula_admin_meta` (
   `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT 'UTC',
   PRIMARY KEY (`lula_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='后台系统元数据';
+
+-- ----------------------------------------------------------------------------
+-- 数据库迁移记录 (./cli migrate 维护; 与 lula/scripts/admin/cli/migrate.lua 中 DDL 保持一致)
+--   version = 迁移脚本文件名去掉 .sql, 按字典序升序执行;
+--   checksum = 脚本内容 sha256 hex, 用于检测已执行脚本是否被修改 (drift).
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `lula_admin_migration` (
+  `version` VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '迁移版本 (脚本文件名, 不含 .sql)',
+  `name` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '迁移说明 (脚本文件名)',
+  `checksum` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '脚本内容 sha256 hex',
+  `applied_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'UTC',
+  `applied_by` VARCHAR(128) NOT NULL DEFAULT '' COMMENT '执行者 (账号@主机)',
+  PRIMARY KEY (`version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='数据库迁移记录';
 
 -- ----------------------------------------------------------------------------
 -- 后台账号
@@ -232,110 +250,11 @@ CREATE TABLE IF NOT EXISTS `lula_admin_setting` (
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ----------------------------------------------------------------------------
--- 种子数据: 角色
+-- 种子数据 (不在此文件):
+--   内置角色 / 菜单权限 / 角色授权 / 系统设置定义在 sql/seed.sql,
+--   由 init.html 完成管理员初始化时在事务内执行 (见 lualib/admin/auth/bootstrap.lua + auth/seed.lua);
+--   本文件只负责创建数据库与基础表结构。
 -- ----------------------------------------------------------------------------
-INSERT INTO `lula_admin_role` (`id`, `code`, `name`, `is_super`, `status`, `sort`, `remark`) VALUES
-  (1, 'super_admin', '超级管理员', 1, 1, 0, '拥有全部权限, 不受权限码限制'),
-  (2, 'operator', '操作员', 0, 1, 10, '示例角色: 通用首页 + 个人资料访问权限, 无管理统计与系统管理权限')
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `remark` = VALUES(`remark`), `is_super` = VALUES(`is_super`);
-
--- ----------------------------------------------------------------------------
--- 种子数据: 菜单/权限
--- ----------------------------------------------------------------------------
-INSERT INTO `lula_admin_permission`
-  (`id`, `parent_id`, `code`, `name`, `perm_type`, `icon`, `href`, `open_type`, `http_method`, `api_path`, `sort`, `visible`, `status`) VALUES
-  -- 首页 (内置强制权限: 所有角色自动拥有且不可取消; 菜单节点由 MenuService 固定返回, 管理员/普通用户指向不同页面)
-  (3, 0, 'menu:home', '首页', 2, 'layui-icon layui-icon-home', 'view/dashboard/home.html', '_component', '', '', 0, 0, 1),
-  -- 工作空间 (侧栏菜单隐藏, 仅作 dashboard:view 接口权限分组)
-  (1, 0, 'menu:workspace', '工作空间', 1, 'layui-icon layui-icon-console', '', '', '', '', 10, 1, 1),
-  (12, 1, 'menu:workspace:dashboard', '仪表盘', 2, 'layui-icon layui-icon-home', 'view/dashboard/index.html', '_component', '', '', 9, 0, 1),
-  (1201, 12, 'dashboard:view', '查看仪表盘统计', 3, '', '', '', 'GET', '/api/admin/dashboard/stats', 1, 0, 1),
-  -- 系统管理
-  (8, 0, 'menu:system', '系统管理', 1, 'layui-icon layui-icon-set', '', '', '', '', 90, 1, 1),
-  (80, 8, 'menu:system:user', '用户管理', 2, 'layui-icon layui-icon-username', 'view/system/user.html', '_component', '', '', 91, 1, 1),
-  (81, 8, 'menu:system:role', '角色管理', 2, 'layui-icon layui-icon-auz', 'view/system/role.html', '_component', '', '', 92, 1, 1),
-  (82, 8, 'menu:system:permission', '权限管理', 2, 'layui-icon layui-icon-tree', 'view/system/permission.html', '_component', '', '', 93, 1, 1),
-  (83, 8, 'menu:system:log', '日志管理', 2, 'layui-icon layui-icon-log', 'view/system/log.html', '_component', '', '', 94, 1, 1),
-  (84, 8, 'menu:system:setting', '系统设置', 2, 'layui-icon layui-icon-set', 'view/system/setting.html', '_component', '', '', 95, 1, 1),
-  -- 个人资料 (不在侧栏显示, 由顶部用户菜单打开)
-  (5555, 0, 'menu:profile', '个人资料', 2, 'layui-icon layui-icon-username', 'view/profile/index.html', '_component', '', '', 999, 0, 1),
-  -- 按钮/接口权限: 用户管理 (写操作统一 POST)
-  (8001, 80, 'system:user:list', '用户列表', 3, '', '', '', 'GET', '/api/admin/users', 1, 0, 1),
-  (8002, 80, 'system:user:create', '新增用户', 3, '', '', '', 'POST', '/api/admin/users/create', 2, 0, 1),
-  (8003, 80, 'system:user:update', '编辑用户', 3, '', '', '', 'POST', '/api/admin/users/update', 3, 0, 1),
-  (8004, 80, 'system:user:delete', '删除用户', 3, '', '', '', 'POST', '/api/admin/users/delete', 4, 0, 1),
-  (8005, 80, 'system:user:status', '启用/禁用用户', 3, '', '', '', 'POST', '/api/admin/users/status', 5, 0, 1),
-  (8006, 80, 'system:user:password', '重置用户密码', 3, '', '', '', 'POST', '/api/admin/users/password', 6, 0, 1),
-  (8007, 80, 'system:user:roles', '分配用户角色', 3, '', '', '', 'POST', '/api/admin/users/roles', 7, 0, 1),
-  -- 角色管理
-  (8101, 81, 'system:role:list', '角色列表', 3, '', '', '', 'GET', '/api/admin/roles', 1, 0, 1),
-  (8102, 81, 'system:role:create', '新增角色', 3, '', '', '', 'POST', '/api/admin/roles/create', 2, 0, 1),
-  (8103, 81, 'system:role:update', '编辑角色', 3, '', '', '', 'POST', '/api/admin/roles/update', 3, 0, 1),
-  (8104, 81, 'system:role:delete', '删除角色', 3, '', '', '', 'POST', '/api/admin/roles/delete', 4, 0, 1),
-  (8105, 81, 'system:role:permissions', '分配角色权限', 3, '', '', '', 'POST', '/api/admin/roles/permissions', 5, 0, 1),
-  -- 权限管理
-  (8201, 82, 'system:permission:list', '权限列表', 3, '', '', '', 'GET', '/api/admin/permissions', 1, 0, 1),
-  (8202, 82, 'system:permission:create', '新增权限', 3, '', '', '', 'POST', '/api/admin/permissions/create', 2, 0, 1),
-  (8203, 82, 'system:permission:update', '编辑权限', 3, '', '', '', 'POST', '/api/admin/permissions/update', 3, 0, 1),
-  (8204, 82, 'system:permission:delete', '删除权限', 3, '', '', '', 'POST', '/api/admin/permissions/delete', 4, 0, 1),
-  -- 日志管理
-  (8301, 83, 'system:log:list', '登录日志列表', 3, '', '', '', 'GET', '/api/admin/login-logs', 1, 0, 1),
-  (8302, 83, 'system:log:operation', '操作日志列表', 3, '', '', '', 'GET', '/api/admin/operation-logs', 2, 0, 1),
-  -- 系统设置
-  (8401, 84, 'system:setting:view', '查看系统设置', 3, '', '', '', 'GET', '/api/admin/settings', 1, 0, 1),
-  (8402, 84, 'system:setting:update', '保存系统设置', 3, '', '', '', 'POST', '/api/admin/settings/update', 2, 0, 1),
-  (8403, 84, 'system:setting:danger:logout', '强制全部下线', 3, '', '', '', 'POST', '/api/admin/settings/danger/revoke-sessions', 3, 0, 1),
-  (8404, 84, 'system:setting:danger:cleanup', '清理过期数据', 3, '', '', '', 'POST', '/api/admin/settings/danger/cleanup', 4, 0, 1),
-  (8405, 84, 'system:setting:danger:log', '清理登录日志', 3, '', '', '', 'POST', '/api/admin/settings/danger/clear-logs', 5, 0, 1),
-  -- 个人资料
-  (555501, 5555, 'profile:view', '查看个人资料', 3, '', '', '', 'GET', '/api/admin/me', 1, 0, 1),
-  (555502, 5555, 'profile:update', '修改个人资料', 3, '', '', '', 'POST', '/api/admin/me/update', 2, 0, 1),
-  (555503, 5555, 'profile:password', '修改个人密码', 3, '', '', '', 'POST', '/api/admin/me/password', 3, 0, 1)
-ON DUPLICATE KEY UPDATE
-  `parent_id` = VALUES(`parent_id`), `name` = VALUES(`name`), `perm_type` = VALUES(`perm_type`),
-  `icon` = VALUES(`icon`), `href` = VALUES(`href`), `open_type` = VALUES(`open_type`),
-  `http_method` = VALUES(`http_method`), `api_path` = VALUES(`api_path`), `sort` = VALUES(`sort`),
-  `visible` = VALUES(`visible`), `status` = VALUES(`status`);
-
--- 清理历史演示菜单/权限 (分析页/工作台/列表页面/扩展组件等演示页已下线; 删除权限时
--- 角色-权限关联由外键 ON DELETE CASCADE 同步清理, 重复执行 SQL 也不会残留)
-DELETE FROM `lula_admin_permission` WHERE `code` IN (
-  'menu:workspace:analysis', 'menu:workspace:console',
-  'menu:listing', 'menu:listing:table',
-  'menu:component', 'menu:component:admin', 'menu:component:grid',
-  'menu:component:toast', 'menu:component:nprogress'
-);
-
--- 内置首页权限: 所有角色自动拥有且不可取消 (新建角色由 RoleService 自动绑定)
-INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`)
-  SELECT r.`id`, p.`id`
-    FROM `lula_admin_role` r
-    JOIN `lula_admin_permission` p ON p.`code` = 'menu:home'
-ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
-
--- 超级管理员: 绑定全部权限 (is_super=1 时业务层直接放行, 绑定用于后台展示与审计)
-INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`)
-  SELECT 1, `id` FROM `lula_admin_permission`
-ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
-
--- 示例操作员: 通用首页 + 个人资料访问权限 (无管理统计/系统管理权限)
--- 清理历史演示绑定与空目录/仪表盘绑定 (演示权限行已在上方删除并级联清理),
--- 保证脚本重跑后权限种子一致
-DELETE FROM `lula_admin_role_permission`
- WHERE `role_id` = 2 AND `permission_id` IN (1, 12);
-INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`) VALUES
-  (2, 3), (2, 5555), (2, 555501), (2, 555502), (2, 555503)
-ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
-
--- ----------------------------------------------------------------------------
--- 种子数据: 系统设置 (仅补充缺失键, 不覆盖已修改的值)
--- ----------------------------------------------------------------------------
-INSERT INTO `lula_admin_setting` (`lula_key`, `lula_value`, `value_type`, `group_key`, `remark`) VALUES
-  ('site_name', 'Lula Admin', 'string', 'basic', '站点名称'),
-  ('site_announcement', '', 'string', 'basic', '站点公告'),
-  ('page_size', '10', 'int', 'basic', '默认分页大小 (5-100)')
-ON DUPLICATE KEY UPDATE
-  `value_type` = VALUES(`value_type`), `group_key` = VALUES(`group_key`), `remark` = VALUES(`remark`);
 
 -- ----------------------------------------------------------------------------
 -- 初始化管理员账号 (多进程安全的原子逻辑):
@@ -350,11 +269,12 @@ ON DUPLICATE KEY UPDATE
 --        BEGIN;
 --        INSERT INTO lula_admin_meta (lula_key, lula_value)
 --          VALUES ('initialized_at', UTC_TIMESTAMP(3));   -- 唯一键冲突 => 已初始化/并发初始化, 回滚并返回 409
+--        执行 sql/seed.sql (内置角色 / 菜单权限 / 角色授权 / 系统设置; 同一事务内, 失败回滚)
 --        INSERT INTO lula_admin_user (username, password_hash, nickname, status) ...;
 --        INSERT INTO lula_admin_user_role (user_id, role_id) VALUES (LAST_INSERT_ID(), 1);
 --        COMMIT;
 --      任何步骤失败必须 ROLLBACK; 由主键唯一性保证多进程只会有一个成功.
---   3) 初始化时创建的用户绑定 super_admin 角色 (种子 id=1).
+--   3) 初始化时创建的用户绑定 super_admin 角色 (种子 id=1, 由 sql/seed.sql 在绑定前写入).
 --   4) password_hash 格式:
 --      pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>
 --      (salt = crypto.randomkey_ex(16, true); hash = crypto.pbkdf2('sha256', password, salt, 120000, true))
@@ -363,3 +283,17 @@ ON DUPLICATE KEY UPDATE
 -- 过期数据清理 (可定时执行或登录时顺带清理):
 --   DELETE FROM lula_admin_login_challenge WHERE expires_at < UTC_TIMESTAMP(3);
 --   DELETE FROM lula_admin_session WHERE expires_at < UTC_TIMESTAMP(3) OR revoked_at IS NOT NULL;
+
+-- ----------------------------------------------------------------------------
+-- 数据库增量迁移 (已上线库的新增表/字段/权限/菜单/授权变更):
+--   - 本文件 (admin.sql) 仅创建库与基础表结构 (各语句 IF NOT EXISTS 幂等), 不写入业务种子数据;
+--     已上线库升级不依赖重跑本文件;
+--   - 每次新功能把变更写成 <repo>/lula/sql/migrations/<版本>_<描述>.sql, 随代码提交,
+--     同步到 runtime 的 sql/migrations/ 后执行:
+--       cd <runtime> && ./cli migrate
+--   - migrate 会把已执行脚本记录到 lula_admin_migration (version 主键 + checksum),
+--     已记录的脚本跳过、已执行脚本被改动会报 drift 并停止; --status 查看状态, --dry-run 预演;
+--   - 新环境: 先执行 `sql` 建表 -> 启动服务并访问 /init.html 初始化管理员 (同时写入 sql/seed.sql 种子数据)
+--     -> 按需执行 `migrate` 应用增量脚本;
+--   - 详细规范与菜单/权限 Upsert 模板见 sql/migrations/README.md.
+-- ----------------------------------------------------------------------------

@@ -673,8 +673,8 @@ layui.use(['echarts'], function () {
 
 **系统设置边界**：`lula_admin_setting` 仅保存白名单运行时业务参数（站点名称：显示在后台顶栏/侧栏 logo 标题、浏览器标签与登录/初始化页顶部；站点公告：显示在所有登录用户首页顶部（管理员仪表盘与普通用户首页）；默认分页大小）；数据库连接、端口、CORS、`session_ttl`、`init_token` 等启动配置仍由 `config/admin.json` 或环境变量管理；`config/pear.config.yml` 界面配置不纳入数据库设置（站点名称优先于 `logo.title`，接口不可用时回退静态配置）。
 
-**数据库**：`lula/sql/admin.sql` 新增 `lula_admin_operation_log`、`lula_admin_setting` 两张表，并更新 RBAC 菜单/权限种子（系统管理菜单可见、新增仪表盘菜单与 `dashboard:view` 接口权限、新增系统设置菜单/权限码、写接口契约统一 POST、清理分析页/工作台/列表页面/扩展组件等演示菜单与权限、新增内置首页权限 `menu:home`、隐藏原仪表盘菜单 `menu:workspace:dashboard` 仅保留 `dashboard:view` 权限分组、operator 示例权限为通用首页与个人资料）。初版不提供增量升级脚本，重建数据库后重新导入即可。
+**数据库**：`lula/sql/admin.sql` 负责建库与基础表结构（含 `lula_admin_operation_log`、`lula_admin_setting` 等表，**不写入种子数据**）；内置角色/菜单权限/角色授权/系统设置种子定义在 `lula/sql/seed.sql`，由 `init.html` 完成管理员初始化（`POST /api/admin/init`）时在事务内执行并绑定超级管理员；已上线库的增量变更（新表/字段/菜单/权限/角色授权）放在 `lula/sql/migrations/<版本>_<描述>.sql`，用 `./cli migrate` 执行并记录到 `lula_admin_migration`（只增不改、按 `code` 幂等 Upsert，规范见 `lula/sql/migrations/README.md`）。
 
-**菜单数据**：不再维护静态 `admin/data/menu.json`；菜单由 `GET /api/admin/menu` 按当前用户角色权限返回，首项固定为内置首页节点（`id=home`：具备 `dashboard:view` 的管理员指向 `view/dashboard/index.html`，其他用户指向 `view/dashboard/home.html`）；`admin/data/menu.json` 旧路径由服务端返回 403（防止未登录读取全量菜单）。`menu:home` 为内置必选权限：创建角色时自动绑定、分配角色权限时不可取消，权限管理页也不可编辑/删除。新增/调整业务菜单请在权限管理中维护，或修改 `lula/sql/admin.sql` 种子后重新导入。
+**菜单数据**：不再维护静态 `admin/data/menu.json`；菜单由 `GET /api/admin/menu` 按当前用户角色权限返回，首项固定为内置首页节点（`id=home`：具备 `dashboard:view` 的管理员指向 `view/dashboard/index.html`，其他用户指向 `view/dashboard/home.html`）；`admin/data/menu.json` 旧路径由服务端返回 403（防止未登录读取全量菜单）。`menu:home` 为内置必选权限：创建角色时自动绑定、分配角色权限时不可取消，权限管理页也不可编辑/删除。新增/调整业务菜单请在权限管理中维护，或写入 `lula/sql/seed.sql`（初始种子，仅初始化时执行）/ `lula/sql/migrations/`（增量）。
 
 **首页**：`config/pear.config.yml` / `.json` 的 `tab.index` 默认为 `home` / `view/dashboard/home.html`；`index.html` 读取后端固定首页节点后按其 `href/title` 打开首页（管理员为仪表盘 `view/dashboard/index.html`，普通用户为通用首页 `view/dashboard/home.html`），不再回退到第一个可见业务页面或 403。

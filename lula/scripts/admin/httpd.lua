@@ -1,7 +1,7 @@
--- lula/scripts/admin/httpd.lua — 兼容入口: 等价于 `lula scripts/admin/cli.lua run`
+-- lula/scripts/admin/httpd.lua — 兼容入口: 等价于 `./cli run`
 --
 -- 保留该脚本供 PM2 等既有调用方式使用 (cwd 需为 runtime, 且 lualib/admin 已安装);
--- 新用法请使用 scripts/admin/cli.lua run。
+-- 新用法请使用 ./cli run (Windows: cli.cmd run) 或 ./lula scripts/admin/cli.lua run。
 
 local source = debug.getinfo(1, 'S').source or ''
 if source:sub(1, 1) == '@' then

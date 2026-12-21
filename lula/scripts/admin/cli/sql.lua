@@ -1,21 +1,23 @@
--- lula/scripts/admin/cli/sql.lua — 子命令: 导入 admin.sql (建库、建表与种子数据)
+-- lula/scripts/admin/cli/sql.lua — 子命令: 导入 admin.sql 建库与基础表结构 (不含种子数据)
 --
 -- 使用 lula 自带的 MySQL 客户端 (database.mysql), 无需系统安装 mysql 客户端:
 --   读取 runtime/config/admin.json 的 db 配置 -> 创建配置指定的数据库 ->
 --   连接目标库逐条执行 SQL 文件 (默认 <runtime>/sql/admin.sql, 可 --file 指定)。
 -- 说明:
+--   - 只负责建库/建表结构; 内置角色/权限/系统设置等种子数据在 init.html 完成管理员初始化时
+--     由后端在同一事务内执行 sql/seed.sql (见 lualib/admin/auth/bootstrap.lua + auth/seed.lua)
 --   - 过滤整行 `--` 注释, 按引号/反引号外的分号拆分语句 (字符串中的分号不拆分)
 --   - 跳过 CREATE DATABASE / USE 语句, 数据库名统一使用配置的 db.database
 --   - SQL 文件需具备建表/写入权限; 重复执行为幂等 (admin.sql 使用 IF NOT EXISTS / ON DUPLICATE KEY)
 -- 约束: 与 run 一致, 必须在目标 runtime 目录内执行 (依赖 cwd 下的 lualib 与 config/admin.json)。
--- 用法: <runtime>/lula scripts/admin/cli.lua sql [--file FILE] [--runtime DIR]
+-- 用法: <runtime>/cli sql [--file FILE] [--runtime DIR] (等价: ./lula scripts/admin/cli.lua sql ...)
 
 local Path = require "cli.path"
 local Fs = require "cli.fs"
 local Env = require "cli.env"
 
 local M = {
-  summary = "导入 admin.sql (建库、建表与种子数据; 使用 config/admin.json 的数据库配置)",
+  summary = "导入 admin.sql 建库与基础表结构 (不含种子数据; 种子在 init.html 初始化时写入 sql/seed.sql)",
   usage = "sql [--runtime DIR] [--file FILE]",
   options = {
     { name = "runtime", type = "string", value = "DIR", desc = "运行目录 (须在 runtime 目录内执行)" },
@@ -30,65 +32,11 @@ local function quote_identifier(name)
   return "`" .. tostring(name):gsub("`", "``") .. "`"
 end
 
----comment 按整行 -- 注释与引号外分号拆分 SQL 语句 (供导入与单测使用)
+---comment 按整行 -- 注释与引号外分号拆分 SQL 语句 (委托 admin.core.sqltext, 保留导出兼容)
 ---@param text string
 ---@return string[]
 function M.split_sql(text)
-  if type(text) ~= "string" or text == "" then
-    return { }
-  end
-  text = text:gsub("^\239\187\191", "")
-
-  -- 1) 去掉空行与整行 -- 注释 (admin.sql 注释均为整行; 行内内容与字符串保持原样)
-  local lines = { }
-  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-    line = line:gsub("\r$", "")
-    local trimmed = line:match("^%s*(.-)%s*$")
-    if trimmed ~= "" and trimmed:sub(1, 2) ~= "--" then
-      lines[#lines + 1] = line
-    end
-  end
-  local sql = table.concat(lines, "\n")
-
-  -- 2) 按不在单/双引号与反引号内的分号拆分语句
-  local stmts = { }
-  local buf = { }
-  local quote = nil
-  local i, n = 1, #sql
-  while i <= n do
-    local ch = sql:sub(i, i)
-    if quote then
-      buf[#buf + 1] = ch
-      if ch == "\\" and quote ~= "`" then
-        local nx = sql:sub(i + 1, i + 1)
-        if nx ~= "" then
-          buf[#buf + 1] = nx
-          i = i + 1
-        end
-      elseif ch == quote then
-        quote = nil
-      end
-    else
-      if ch == "'" or ch == '"' or ch == "`" then
-        quote = ch
-        buf[#buf + 1] = ch
-      elseif ch == ";" then
-        local stmt = table.concat(buf):match("^%s*(.-)%s*$")
-        if stmt ~= "" then
-          stmts[#stmts + 1] = stmt
-        end
-        buf = { }
-      else
-        buf[#buf + 1] = ch
-      end
-    end
-    i = i + 1
-  end
-  local tail = table.concat(buf):match("^%s*(.-)%s*$")
-  if tail ~= "" then
-    stmts[#stmts + 1] = tail
-  end
-  return stmts
+  return require("admin.core.sqltext").split_sql(text)
 end
 
 ---comment 是否为建库/切换库控制语句 (统一由配置的 db.database 决定目标库, 执行时跳过)
@@ -144,6 +92,7 @@ end
 
 M.quote_identifier = quote_identifier
 M.resolve_sql_file = resolve_sql_file
+M.is_db_control = is_db_control
 
 ---comment 子命令入口
 ---@param ctx table
@@ -243,7 +192,9 @@ function M.run(ctx, opts)
     end
   end
   pool:close()
-  print(string.format("[lula_admin] sql: executed=%d statements", executed))
+  print(string.format("[lula_admin] sql: executed=%d statements (仅基础表结构, 不含种子数据)", executed))
+  print("[lula_admin] sql: 下一步启动服务并访问 /init.html 初始化管理员 (同时写入 sql/seed.sql 种子数据)")
+  print("[lula_admin] sql: 已上线库增量变更可执行 migrate 应用 sql/migrations 下的脚本")
   return 0
 end
 

@@ -1,12 +1,13 @@
 -- lualib/admin/auth/bootstrap.lua — 系统初始化状态与初始化管理员 (Lua.Admin.Auth.Bootstrap)
 --
 -- 依赖注入: Bootstrap({ db = <Db>, meta = <Repo.Meta>, user = <Repo.User>,
---                        password = <Auth.Password>, config = <Config> })
+--                        password = <Auth.Password>, seed = <Auth.Seed>, config = <Config> })
 --   init_status() → Result    初始化状态 (initialized / init_token_configured)
---   init_admin(input) → Result  初始化管理员账号 (原子事务 + 唯一键互斥)
+--   init_admin(input) → Result  初始化管理员账号 + 内置种子数据 (原子事务 + 唯一键互斥)
 -- 安全要点:
 --   - 同一事务内先 INSERT lula_admin_meta('initialized_at') 依赖主键唯一性 (冲突 1062 → 409),
---     再建用户 + 绑定 super_admin(role_id=1), 显式 commit; 失败回滚, 不泄漏 SQL 细节
+--     再执行种子数据 (sql/seed.sql: 角色/权限/角色授权/系统设置), 然后建用户 + 绑定 super_admin(role_id=1),
+--     显式 commit; 任一步骤失败回滚, 不泄漏 SQL 细节
 -- 用法: local Bootstrap = require "admin.auth.bootstrap"; local bootstrap = Bootstrap({ ... })
 
 local Logger = require "admin.core.logger"
@@ -21,6 +22,7 @@ local type = type
 ---@field meta Lua.Admin.Repo.Meta
 ---@field user Lua.Admin.Repo.User
 ---@field password Lua.Admin.Auth.Password
+---@field seed Lua.Admin.Auth.Seed
 ---@field config Lua.Admin.Config
 
 ---@class Lua.Admin.Auth.Bootstrap
@@ -35,12 +37,13 @@ end
 ---comment 初始化依赖
 ---@param deps Lua.Admin.Auth.BootstrapDeps
 function Bootstrap:init(deps)
-  assert(type(deps) == 'table' and deps.db and deps.meta and deps.user and deps.password and deps.config,
-    'Bootstrap(...) requires { db = ..., meta = ..., user = ..., password = ..., config = ... }')
+  assert(type(deps) == 'table' and deps.db and deps.meta and deps.user and deps.password and deps.seed and deps.config,
+    'Bootstrap(...) requires { db = ..., meta = ..., user = ..., password = ..., seed = ..., config = ... }')
   self.db = deps.db
   self.meta = deps.meta
   self.user = deps.user
   self.password = deps.password
+  self.seed = deps.seed
   self.config = deps.config
 end
 
@@ -99,6 +102,14 @@ function Bootstrap:init_admin(input)
         return
       end
       error(merr or 'insert meta failed')
+    end
+
+    -- 内置种子数据 (角色 / 菜单权限 / 角色授权 / 系统设置): 与管理员创建同一事务,
+    -- 须先于 bind_super_admin 执行 (super_admin 角色 id=1 由种子写入)
+    local sret, serr = self.seed:run(tx)
+    if not sret then
+      Logger.error('init.seed', serr)
+      error(serr or 'seed failed')
     end
 
     local uret, uerr = self.user:create(tx, username, stored, username)

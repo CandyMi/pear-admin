@@ -89,7 +89,7 @@ end
 ---@return string
 function Args.render_help(name, cmd)
   local lines = { }
-  lines[#lines + 1] = '用法: cli.lua ' .. (cmd.usage or name)
+  lines[#lines + 1] = '用法: ./cli ' .. (cmd.usage or name)
   if cmd.summary then
     lines[#lines + 1] = ''
     lines[#lines + 1] = cmd.summary

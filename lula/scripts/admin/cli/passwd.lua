@@ -4,8 +4,8 @@
 -- 对输入字符串生成可写入 lula_admin_user.password_hash 的哈希串:
 --   pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>
 -- 输出: stdout 仅打印一行哈希串 (便于脚本捕获), 由开发者自行写入数据库或用后台重置密码。
--- 用法: <runtime>/lula scripts/admin/cli.lua passwd <明文>
---       或: printf '%s' '<明文>' | <runtime>/lula scripts/admin/cli.lua passwd
+-- 用法: <runtime>/cli passwd <明文>   (等价: ./lula scripts/admin/cli.lua passwd <明文>)
+--       或: printf '%s' '<明文>' | <runtime>/cli passwd
 -- 提示: 明文直接作为命令行参数会进入 shell 历史与进程列表, 敏感场景建议用管道从 stdin 传入。
 -- 约束: 需在含 lualib 的 runtime 目录内执行 (依赖 cwd 下的 lualib 与 admin 源码)。
 
@@ -65,7 +65,7 @@ function M.run(ctx, opts, rest)
   else
     password = read_stdin()
     if not password or password == "" then
-      error("用法: cli.lua passwd <密码> (或从 stdin 传入)", 0)
+      error("用法: ./cli passwd <密码> (或从 stdin 传入)", 0)
     end
   end
   local stored, err = M.hash_password(password)

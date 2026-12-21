@@ -47,9 +47,9 @@ do
   local modules = {
     'admin', 'admin.config', 'admin.db',
     'admin.core.logger', 'admin.core.result', 'admin.core.crypto', 'admin.core.text', 'admin.core.constants',
-    'admin.core.validate', 'admin.core.audit',
+    'admin.core.validate', 'admin.core.audit', 'admin.core.sqltext',
     'admin.repo.meta', 'admin.repo.user', 'admin.repo.auth', 'admin.repo.rbac', 'admin.repo.log', 'admin.repo.setting',
-    'admin.auth.password', 'admin.auth.session', 'admin.auth.bootstrap', 'admin.auth.service',
+    'admin.auth.password', 'admin.auth.seed', 'admin.auth.session', 'admin.auth.bootstrap', 'admin.auth.service',
     'admin.service.profile', 'admin.service.user', 'admin.service.role', 'admin.service.permission',
     'admin.service.log', 'admin.service.dashboard', 'admin.service.setting',
     'admin.menu.builder', 'admin.menu.service',
@@ -261,6 +261,8 @@ local function make_bootstrap_env(opt)
     bound = nil,
     committed = false,
     tx_error = nil,
+    events = { },
+    seed_called = 0,
   }
   local meta = {
     is_initialized = function ()
@@ -283,11 +285,23 @@ local function make_bootstrap_env(opt)
         error(opt.create_error)
       end
       state.created = { username = username, hash = hash, nickname = nickname }
+      state.events[#state.events + 1] = 'create'
       return { affected_rows = 1, last_insertid = 42 }
     end,
     bind_super_admin = function (_, tx, user_id)
       state.bound = user_id
+      state.events[#state.events + 1] = 'bind'
       return { affected_rows = 1 }
+    end,
+  }
+  local seed = {
+    run = function (_, tx)
+      state.seed_called = state.seed_called + 1
+      state.events[#state.events + 1] = 'seed'
+      if opt.seed_error then
+        return nil, opt.seed_error
+      end
+      return true
     end,
   }
   local db = {
@@ -321,7 +335,7 @@ local function make_bootstrap_env(opt)
     init_token = opt.init_token == nil and 'tok' or opt.init_token,
   }
   local bootstrap = Bootstrap({
-    db = db, meta = meta, user = user, password = password, config = config,
+    db = db, meta = meta, user = user, password = password, seed = seed, config = config,
   })
   return bootstrap, state
 end
@@ -356,6 +370,11 @@ do
   check(s6.created ~= nil and s6.created.username == 'admin' and s6.created.hash == 'hashed:pw', 'init_admin creates user')
   eq(s6.bound, 42, 'init_admin binds super admin')
   eq(s6.committed, true, 'init_admin committed')
+  eq(s6.seed_called, 1, 'init_admin runs seed once')
+  eq(#s6.events, 3, 'init_admin event count')
+  eq(s6.events[1], 'seed', 'init_admin runs seed before create')
+  eq(s6.events[2], 'create', 'init_admin creates user after seed')
+  eq(s6.events[3], 'bind', 'init_admin binds super admin after create')
 
   local b7, s7 = make_bootstrap_env({ initialized = true })
   eq(b7:init_admin({ initToken = 'tok', username = 'admin', password = 'pw' }).code, 409, 'init_admin conflict -> 409')
@@ -366,6 +385,43 @@ do
 
   local b9 = make_bootstrap_env({ hash_error = 'pbkdf2 fail' })
   eq(b9:init_admin({ initToken = 'tok', username = 'admin', password = 'pw' }).code, 500, 'init_admin hash error -> 500')
+
+  local b10, s10 = make_bootstrap_env({ seed_error = 'seed sql fail' })
+  eq(b10:init_admin({ initToken = 'tok', username = 'admin', password = 'pw' }).code, 500, 'init_admin seed error -> 500')
+  eq(s10.committed, false, 'init_admin seed error not committed')
+  check(s10.created == nil, 'init_admin seed error creates no user')
+end
+
+-- ── 5.1 Seed 种子数据执行器 ─────────────────────────────────────────────
+do
+  local Seed = require 'admin.auth.seed'
+  local ran = { }
+  local tx = {
+    query = function (_, sql)
+      ran[#ran + 1] = sql
+      return { affected_rows = 1 }
+    end,
+  }
+  local seed = Seed({ sql = '-- comment\nINSERT INTO a VALUES (1);\nDELETE FROM b;\n' })
+  local ok, err = seed:run(tx)
+  check(ok == true, 'seed run ok: ' .. tostring(err))
+  eq(#ran, 2, 'seed statements count')
+  check(ran[1]:find('INSERT INTO a', 1, true) ~= nil, 'seed first statement')
+  check(ran[2]:find('DELETE FROM b', 1, true) ~= nil, 'seed second statement')
+  eq(#seed:load(), 2, 'seed statements cached')
+
+  local ok2, err2 = Seed({ sql = '-- only comment\n' }):run(tx)
+  check(ok2 == nil and type(err2) == 'string', 'seed empty sql rejected')
+
+  local bad_tx = { query = function () return nil, 'boom' end }
+  local ok3, err3 = Seed({ sql = 'SELECT 1;' }):run(bad_tx)
+  check(ok3 == nil and type(err3) == 'string' and err3:find('boom', 1, true) ~= nil, 'seed query error returned')
+
+  local ok4, err4 = Seed({ path = 'no_such_seed_file_for_test.sql' }):run(tx)
+  check(ok4 == nil and type(err4) == 'string', 'seed missing file error')
+
+  local loaded, lerr = Seed():load()
+  check(type(loaded) == 'table' and #loaded > 5, 'seed.sql default file loaded: ' .. tostring(lerr))
 end
 
 -- ── 6. AuthService ──────────────────────────────────────────────────────
@@ -1295,6 +1351,12 @@ do
 end
 
 -- ── 12. 组合根 App + fake db 全链路 ─────────────────────────────────────
+local noop_seed = {
+  run = function ()
+    return true
+  end,
+}
+
 local function new_fake_db()
   local db = {
     initialized = false,
@@ -1399,7 +1461,7 @@ do
     end,
   }
   local db = new_fake_db()
-  local app = Admin({ config = cfg, db = db, password = fake_password })
+  local app = Admin({ config = cfg, db = db, password = fake_password, seed = noop_seed })
   local server = new_server()
   app:register(server)
   check(server.cors == nil, 'app cors disabled when origins empty')
@@ -1508,7 +1570,7 @@ do
   cors_cfg.init_token = 'tok'
   cors_cfg.cors.origins = { 'http://127.0.0.1:8000' }
   local cors_db = new_fake_db()
-  local cors_app = Admin({ config = cors_cfg, db = cors_db, password = fake_password })
+  local cors_app = Admin({ config = cors_cfg, db = cors_db, password = fake_password, seed = noop_seed })
   local cors_server = new_server()
   cors_app:register(cors_server)
   check(cors_server.cors ~= nil, 'app enables cors when origins configured')
@@ -1627,7 +1689,7 @@ do
   timing_cfg.web_root = './web'
   timing_cfg.http.timing = true
   timing_cfg.http.timing_origins = { 'http://127.0.0.1:8000' }
-  local timing_app = Admin({ config = timing_cfg, db = new_fake_db(), password = fake_password })
+  local timing_app = Admin({ config = timing_cfg, db = new_fake_db(), password = fake_password, seed = noop_seed })
   timing_app:register(timing_server)
   eq(timing_server.timing, true, 'timing: App.register enables httpd timing')
   eq(timing_server.timing_origins[1], 'http://127.0.0.1:8000', 'timing: App.register passes origins')
@@ -1637,7 +1699,7 @@ do
   local off_cfg = Config()
   off_cfg.init_token = 'tok'
   off_cfg.web_root = './web'
-  local off_app = Admin({ config = off_cfg, db = new_fake_db(), password = fake_password })
+  local off_app = Admin({ config = off_cfg, db = new_fake_db(), password = fake_password, seed = noop_seed })
   off_app:register(off_server)
   eq(off_server.timing, nil, 'timing: App.register leaves httpd timing off by default')
   eq(Timing.is_enabled(), false, 'timing: App.register disables Timing by default')

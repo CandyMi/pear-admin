@@ -1,5 +1,5 @@
 -- lula/tests/cli_test.lua — CLI 公共模块回归测试 (args/path/fs/env; 无需 MySQL)
--- 运行: cd <runtime> && ./lula scripts/admin/cli.lua test
+-- 运行: cd <runtime> && ./cli test (Windows: cli.cmd test; 等价: ./lula scripts/admin/cli.lua test)
 --       或 cd <runtime> && ./lula tests/cli_test.lua
 -- 依赖: runtime/scripts/admin/cli/ 已存在 (init/sync 后); 相对 cwd 的 ./lualib 与 ./scripts/admin
 local searched = { }
@@ -48,7 +48,7 @@ end
 
 -- ── 1. 模块加载与 args 解析 ─────────────────────────────────────────────
 do
-  for _, name in ipairs({ 'cli.args', 'cli.path', 'cli.fs', 'cli.env', 'cli.sql', 'cli.passwd' }) do
+  for _, name in ipairs({ 'cli.args', 'cli.path', 'cli.fs', 'cli.env', 'cli.sql', 'cli.migrate', 'cli.passwd' }) do
     local ok, mod = pcall(require, name)
     check(ok and mod ~= nil, 'require ' .. name .. ': ' .. tostring(mod))
   end
@@ -138,7 +138,7 @@ INSERT INTO t VALUES (1, 'it''s ok');
     usage = 'sync [--x]',
     options = { { name = 'x', desc = '示例选项' } },
   })
-  check(help:find('用法: cli.lua sync [--x]', 1, true) ~= nil, 'args: help contains usage')
+  check(help:find('用法: ./cli sync [--x]', 1, true) ~= nil, 'args: help contains usage')
   check(help:find('--x VALUE', 1, true) ~= nil, 'args: help contains option')
   check(help:find('-h, --help', 1, true) ~= nil, 'args: help contains -h')
 end
@@ -347,6 +347,65 @@ do
     'passwd: positional argument prints hash')
   check(not ok3, 'passwd: empty positional rejected')
   check(not ok2 and type(err2) == 'string', 'passwd: extra positional rejected')
+end
+
+-- ── 6. migrate 迁移规划 ─────────────────────────────────────────────────
+do
+  local Migrate = require 'cli.migrate'
+  eq(Migrate.version_of('0001_add_report.sql'), '0001_add_report', 'migrate: version from filename')
+  eq(Migrate.version_of('README.md'), nil, 'migrate: ignore non-sql')
+  eq(Migrate.version_of('.hidden.sql'), nil, 'migrate: ignore dot file')
+  eq(Migrate.version_of('noext'), nil, 'migrate: ignore no extension')
+  eq(Migrate.version_of(nil), nil, 'migrate: ignore nil')
+
+  local sum = Migrate.checksum('abc')
+  eq(sum, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'migrate: checksum sha256')
+
+  local files = {
+    { version = '0001_a', name = '0001_a.sql', checksum = 'a' },
+    { version = '0002_b', name = '0002_b.sql', checksum = 'b' },
+    { version = '0003_c', name = '0003_c.sql', checksum = 'c' },
+  }
+  local plan = Migrate.plan(files, { ['0001_a'] = 'a', ['0002_b'] = 'changed', ['0099_old'] = 'z' })
+  eq(#plan.applied, 1, 'migrate: plan applied')
+  eq(#plan.pending, 1, 'migrate: plan pending')
+  eq(plan.pending[1].version, '0003_c', 'migrate: plan pending version')
+  eq(#plan.drift, 1, 'migrate: plan drift')
+  eq(plan.drift[1].version, '0002_b', 'migrate: plan drift version')
+  eq(#plan.missing, 1, 'migrate: plan missing')
+  eq(plan.missing[1].version, '0099_old', 'migrate: plan missing version')
+
+  -- 扫描目录: 只取 .sql, 忽略 README/隐藏文件, 按版本升序
+  local tmp = os.getenv('TMPDIR') or os.getenv('TEMP') or os.getenv('TMP') or '/tmp'
+  tmp = Path.to_slash(tmp):gsub('/+$', '')
+  local dir = Path.join(tmp, 'lula_admin_cli_migrate_' .. tostring(os.time()) .. '_' .. tostring({ }):match('0x%x+'))
+  Fs.mkdir_p(dir)
+  write_file(Path.join(dir, '0002_second.sql'), 'SELECT 2;')
+  write_file(Path.join(dir, '0001_first.sql'), 'SELECT 1;')
+  write_file(Path.join(dir, 'README.md'), '# doc')
+  write_file(Path.join(dir, '.hidden.sql'), 'SELECT 3;')
+  local list, lerr = Migrate.scan_dir(dir)
+  check(type(list) == 'table', 'migrate: scan_dir ok: ' .. tostring(lerr))
+  eq(#list, 2, 'migrate: scan_dir counts sql only')
+  eq(list[1].version, '0001_first', 'migrate: scan_dir sorted first')
+  eq(list[2].version, '0002_second', 'migrate: scan_dir sorted second')
+  eq(#Migrate.scan_dir(Path.join(dir, 'missing')), 0, 'migrate: scan_dir missing dir')
+
+  -- set_executable (sync 复制 cli.lua 到 runtime 根后添加执行权限)
+  local exec_file = Path.join(dir, 'exec_probe.lua')
+  write_file(exec_file, '-- probe')
+  check(Fs.set_executable(exec_file) == true, 'fs: set_executable returns true')
+  local osname = (jit and jit.os) or ''
+  if osname ~= 'Windows' then
+    local probe_ok = os.execute('test -x "' .. exec_file:gsub('"', '\\"') .. '"')
+    check(probe_ok == true or probe_ok == 0, 'fs: set_executable adds x permission')
+  end
+  Fs.remove_path(dir)
+
+  local Sql = require 'cli.sql'
+  check(Sql.is_db_control('USE `x`'), 'migrate: sql.is_db_control USE')
+  check(Sql.is_db_control('CREATE DATABASE foo'), 'migrate: sql.is_db_control CREATE DATABASE')
+  check(not Sql.is_db_control('CREATE TABLE foo (id INT)'), 'migrate: sql.is_db_control table')
 end
 
 print(string.format('cli_test: %d passed, %d failed', passed, failed))
