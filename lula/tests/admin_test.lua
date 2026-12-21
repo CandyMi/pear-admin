@@ -189,13 +189,17 @@ do
 
   local pwd = Password()
   local stored, herr = pwd:hash('secret')
-  check(type(stored) == 'string' and stored:find('^scrypt%$N=32768,r=8,p=1%$') ~= nil,
+  check(type(stored) == 'string' and stored:find('^pbkdf2%$sha256%$iter=120000%$') ~= nil,
     'password hash format: ' .. tostring(herr))
   check(pwd:verify('secret', stored) == true, 'password verify ok')
   check(pwd:verify('wrong', stored) == false, 'password verify wrong')
   check(pwd:verify('secret', 'not-a-hash') == false, 'password verify malformed')
   check(pwd:verify(nil, stored) == false, 'password verify nil')
   check(pwd:dummy_verify('secret') == false, 'dummy_verify false')
+  local z = string.rep('00', 16) .. '$' .. string.rep('00', 32)
+  check(pwd:verify('secret', 'pbkdf2$sha256$iter=9999$' .. z) == false, 'password verify iter too small')
+  check(pwd:verify('secret', 'pbkdf2$sha256$iter=1000001$' .. z) == false, 'password verify iter too large')
+  check(pwd:verify('secret', 'scrypt$N=32768,r=8,p=1$' .. z) == false, 'password verify rejects scrypt')
 end
 
 -- ── 4. 菜单构建 ─────────────────────────────────────────────────────────
@@ -345,7 +349,7 @@ do
   local b8 = make_bootstrap_env({ create_error = 'sql fail' })
   eq(b8:init_admin({ initToken = 'tok', username = 'admin', password = 'pw' }).code, 500, 'init_admin tx error -> 500')
 
-  local b9 = make_bootstrap_env({ hash_error = 'scrypt fail' })
+  local b9 = make_bootstrap_env({ hash_error = 'pbkdf2 fail' })
   eq(b9:init_admin({ initToken = 'tok', username = 'admin', password = 'pw' }).code, 500, 'init_admin hash error -> 500')
 end
 

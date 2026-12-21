@@ -13,7 +13,7 @@
 -- 约定:
 --   - 所有表以 `lula_admin_` 开头; Session/Challenge 主键以 `lula_` 开头
 --   - 所有时间字段统一 UTC; 连接后需执行 SET time_zone = '+00:00'
---   - 密码使用 scrypt 派生并保存为: scrypt$N=32768,r=8,p=1$<salt_hex>$<hash_hex>
+--   - 密码使用 PBKDF2-HMAC-SHA256 派生并保存为: pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>
 --   - 会话 Cookie 名: lula_admin_sid (HttpOnly; SameSite=Lax; Path=/)
 --   - 登录 Challenge 绑定 Cookie 名: lula_admin_login_state
 --   - 不写入默认管理员账号, 由 init.html 页面调用初始化接口创建
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS `lula_admin_meta` (
 CREATE TABLE IF NOT EXISTS `lula_admin_user` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `username` VARCHAR(64) NOT NULL COMMENT '登录账号 (唯一)',
-  `password_hash` VARCHAR(255) NOT NULL COMMENT 'KDF 哈希: scrypt$N=32768,r=8,p=1$<salt_hex>$<hash_hex>',
+  `password_hash` VARCHAR(255) NOT NULL COMMENT 'KDF 哈希: pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>',
   `nickname` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '显示名称',
   `avatar` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '头像地址',
   `email` VARCHAR(128) NOT NULL DEFAULT '',
@@ -356,8 +356,8 @@ ON DUPLICATE KEY UPDATE
 --      任何步骤失败必须 ROLLBACK; 由主键唯一性保证多进程只会有一个成功.
 --   3) 初始化时创建的用户绑定 super_admin 角色 (种子 id=1).
 --   4) password_hash 格式:
---      scrypt$N=32768,r=8,p=1$<salt_hex>$<hash_hex>
---      (salt = crypto.randomkey_ex(16, true); hash = crypto.scrypt(password, salt, 32, 32768, 8, 1))
+--      pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>
+--      (salt = crypto.randomkey_ex(16, true); hash = crypto.pbkdf2('sha256', password, salt, 120000, true))
 -- ----------------------------------------------------------------------------
 
 -- 过期数据清理 (可定时执行或登录时顺带清理):

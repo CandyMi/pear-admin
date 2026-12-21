@@ -6,7 +6,7 @@
 --
 -- 安全要点:
 --   - login challenge: nonce + 浏览器绑定 state Cookie, 原子 UPDATE used_at 占位 (affected_rows=1)
---   - 用户不存在也执行 dummy scrypt, 降低账号枚举的时序差异
+--   - 用户不存在也执行 dummy PBKDF2, 降低账号枚举的时序差异
 --   - session 只存 sha256(sid); Cookie 中为原始 sid; 鉴权 JOIN user 要求相关条件全满足
 -- 时间一律 UTC: SQL 统一使用 UTC_TIMESTAMP(3), 连接会话由 db.lua 设置 time_zone='+00:00'。
 -- 用法: local Service = require "admin.auth.service"; local svc = Service({ ... })
