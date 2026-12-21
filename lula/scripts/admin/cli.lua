@@ -39,7 +39,7 @@ local Path = require 'cli.path'
 local Fs = require 'cli.fs'
 local Env = require 'cli.env'
 
-local COMMANDS = { 'init', 'sync', 'link', 'web', 'sql', 'test', 'run', 'doctor' }
+local COMMANDS = { 'init', 'sync', 'link', 'web', 'sql', 'passwd', 'test', 'run', 'doctor' }
 
 local function fail(msg, code)
   io.stderr:write('[lula_admin cli] ' .. tostring(msg) .. '\n')
@@ -161,13 +161,13 @@ local function main(...)
     print(Args.render_help(name, cmd))
     os.exit(0)
   end
-  if rest and #rest > 0 then
+  if rest and #rest > 0 and not cmd.positionals then
     io.stderr:write('[lula_admin cli] 多余的位置参数: ' .. table.concat(rest, ' ') .. '\n')
     os.exit(2)
   end
 
   local rok, code = xpcall(function ()
-    return cmd.run(ctx, opts)
+    return cmd.run(ctx, opts, rest or { })
   end, debug.traceback)
   if not rok then
     local msg = tostring(code)

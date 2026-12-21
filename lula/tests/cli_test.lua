@@ -48,7 +48,7 @@ end
 
 -- ── 1. 模块加载与 args 解析 ─────────────────────────────────────────────
 do
-  for _, name in ipairs({ 'cli.args', 'cli.path', 'cli.fs', 'cli.env', 'cli.sql' }) do
+  for _, name in ipairs({ 'cli.args', 'cli.path', 'cli.fs', 'cli.env', 'cli.sql', 'cli.passwd' }) do
     local ok, mod = pcall(require, name)
     check(ok and mod ~= nil, 'require ' .. name .. ': ' .. tostring(mod))
   end
@@ -312,6 +312,41 @@ do
     io.stderr:write('FAIL: env test runtime error: ' .. tostring(err) .. '\n')
   end
   Fs.remove_path(root)
+end
+
+-- ── 5. passwd 离线密码哈希 ──────────────────────────────────────────────
+do
+  local P = require 'cli.passwd'
+  local h1, e1 = P.hash_password('secret')
+  check(type(h1) == 'string'
+    and h1:find('^pbkdf2%$sha256%$iter=120000%$[0-9a-f]+%$[0-9a-f]+$') ~= nil,
+    'passwd: format: ' .. tostring(e1))
+  local h2 = P.hash_password('secret')
+  check(type(h2) == 'string' and h2 ~= h1, 'passwd: random salt per call')
+  local bad1, err1 = P.hash_password('')
+  check(bad1 == nil and type(err1) == 'string', 'passwd: empty rejected')
+  check(P.hash_password(nil) == nil, 'passwd: nil rejected')
+  check(P.hash_password(string.rep('x', 257)) == nil, 'passwd: too long rejected')
+  local okv, Password = pcall(require, 'admin.auth.password')
+  if okv and Password then
+    check(Password():verify('secret', h1) == true, 'passwd: verify ok')
+    check(Password():verify('wrong', h1) == false, 'passwd: verify wrong')
+  end
+
+  -- 子命令入口: 位置参数输出一行哈希; 多参数/空密码报错
+  local old_print = print
+  local out = { }
+  print = function (...)
+    out[#out + 1] = table.concat({ ... }, ' ')
+  end
+  local ok1, code1 = pcall(P.run, { }, { }, { 'secret' })
+  local ok3 = pcall(P.run, { }, { }, { '' })
+  local ok2, err2 = pcall(P.run, { }, { }, { 'a b', 'c' })
+  print = old_print
+  check(ok1 and code1 == 0 and #out == 1 and out[1]:find('^pbkdf2%$', 1) ~= nil,
+    'passwd: positional argument prints hash')
+  check(not ok3, 'passwd: empty positional rejected')
+  check(not ok2 and type(err2) == 'string', 'passwd: extra positional rejected')
 end
 
 print(string.format('cli_test: %d passed, %d failed', passed, failed))

@@ -28,7 +28,7 @@ lula/
 │   │   ├── path.lua                   # 跨平台路径工具 ('/' 规范化、盘符、可执行名)
 │   │   ├── fs.lua                     # 目录复制/删除/链接等 (基于框架 ccfs)
 │   │   ├── env.lua                    # runtime / 源码 / 前端目录定位 (不写死目录名)
-│   │   ├── init.lua / sync.lua / link.lua / web.lua / sql.lua / test.lua / run.lua / doctor.lua
+│   │   ├── init.lua / sync.lua / link.lua / web.lua / sql.lua / passwd.lua / test.lua / run.lua / doctor.lua
 │   └── httpd.lua                      # 兼容启动入口: 等价于 `cli.lua run`
 ├── config/admin.example.json          # 运行配置示例
 ├── sql/admin.sql                      # MySQL 表结构与种子数据（同步到 runtime/sql/）
@@ -82,7 +82,7 @@ pm2 start ecosystem.config.js
 - `init` 不会生成或复制 lula 框架骨架，也不会创建/覆盖 `config/admin.json`；重复执行是幂等的（同步安装 admin 源码、SQL 脚本、PM2 配置与前端白名单，不触碰实际配置与 `web/` 中白名单外文件）。
 - 默认使用复制（跨平台）；`--link` 仅在 POSIX（macOS/Linux）下创建符号链接，`--no-web` 可跳过前端同步。
 - 若前端源目录不在自动探测范围内，使用 `--web <前端静态资源根目录>` 指定。
-- **cwd 约束**：lula 宿主默认 `package.path` 相对 cwd（`scripts/?.lua`、`lualib/?.lua`），后端的默认配置路径 `config/admin.json` 与 `web_root: "./web"` 也相对 cwd 解析，因此运行 lula 时 cwd 必须是包含 `lualib/` 的骨架目录（推荐就是目标 runtime）。`test`、`run` 与 `sql` 必须在目标 runtime 目录内执行；`init`、`sync`、`link`、`web`、`doctor` 可用 `--runtime <dir>` 指向其他 runtime。
+- **cwd 约束**：lula 宿主默认 `package.path` 相对 cwd（`scripts/?.lua`、`lualib/?.lua`），后端的默认配置路径 `config/admin.json` 与 `web_root: "./web"` 也相对 cwd 解析，因此运行 lula 时 cwd 必须是包含 `lualib/` 的骨架目录（推荐就是目标 runtime）。`test`、`run`、`sql` 与 `passwd` 必须在目标 runtime 目录内执行；`init`、`sync`、`link`、`web`、`doctor` 可用 `--runtime <dir>` 指向其他 runtime。
 - **PM2 配置**：`ecosystem.config.js` 随 `sync`/`init`/`link` 复制到 `<runtime>/ecosystem.config.js`，在 runtime 目录执行 `pm2 start ecosystem.config.js`。其 `cwd` 默认取本文件所在目录（已同步到 runtime 时即该 runtime；从源码目录直接启动时回退 `<repo>/app`），可用环境变量 `LULA_ADMIN_RUNTIME` 覆盖；默认 `LULA_ADMIN_CONFIG=<runtime>/config/admin.json`，日志写入 `<runtime>/logs/`。
 
 ## CLI 子命令
@@ -96,6 +96,7 @@ pm2 start ecosystem.config.js
 | `link` | `link [--src DIR] [--runtime DIR]` | 开发期符号链接 `lualib/admin`、`scripts/admin`（仅 POSIX；配置示例、SQL 脚本、PM2 配置与测试仍按文件同步） |
 | `web` | `web [--src REPO] [--runtime DIR] [--dst DIR]` | 同步前端白名单（`index.html`、`login.html`、`init.html`、`component/`、`admin/`、`view/`、`config/`）到 `<runtime>/web` |
 | `sql` | `sql [--runtime DIR] [--file FILE]` | 使用 `config/admin.json` 的数据库配置导入 SQL（默认 `<runtime>/sql/admin.sql`），自动建库、建表与写入种子数据（无需 `mysql` 客户端；需在 runtime 目录内执行） |
+| `passwd` | `passwd <password>` | 离线生成用户密码哈希（不连数据库；按当前 `admin.auth.password` 配置生成 `pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>`，stdout 仅输出一行哈希，供开发者手工写入 `lula_admin_user.password_hash` 或管理员重设密码；不传参数时从 stdin 读取，需在 runtime 目录内执行） |
 | `test` | `test [--runtime DIR] [--test FILE]` | 在 runtime 内运行 `tests/cli_test.lua` 与 `tests/admin_test.lua`（无 MySQL） |
 | `run` | `run [--runtime DIR] [--static-ttl SECONDS] [--timing] [--timing-origin ORIGIN]` | 启动 HTTP 服务（等价原 `scripts/admin/httpd.lua`）；`--static-ttl` 设置静态文件 `Expires` 缓存秒数；`--timing` 开启 Server-Timing 接口分段计时，`--timing-origin` 设置 `Timing-Allow-Origin` 白名单（逗号分隔） |
 | `doctor` | `doctor [--runtime DIR]` | 检查骨架、admin 源码、前端、配置示例、SQL 脚本、PM2 配置、测试文件是否齐全 |

@@ -23,6 +23,7 @@ Pear Admin Layui 4.x —— 基于 Layui + jQuery 的开箱即用后台管理前
 - 导入数据库（建库/建表/种子数据，使用 `config/admin.json` 的数据库配置；默认 `<runtime>/sql/admin.sql`，可 `--file FILE`）：`cd <runtime> && ./lula scripts/admin/cli.lua sql`
 - 后台回归测试（无需 MySQL）：`cd <runtime> && ./lula scripts/admin/cli.lua test`
 - 启动后台服务：`cd <runtime> && ./lula scripts/admin/cli.lua run`（兼容入口 `scripts/admin/httpd.lua`；生产用 `pm2 start ecosystem.config.js`，该文件由 `sync`/`init`/`link` 同步到 runtime 根）
+- 离线生成密码哈希（不连数据库；stdout 输出可直接填入 `lula_admin_user.password_hash` 的哈希串）：`cd <runtime> && ./lula scripts/admin/cli.lua passwd <明文>`（不传明文则从 stdin 读取）
 - 检查 runtime 完整性：`cd <runtime> && ./lula scripts/admin/cli.lua doctor`
 - 发布压缩前端 JS（可选，Node/npm；仅处理 `<runtime>/web` 发布产物）：先执行前端同步（`cli.lua web`），再在 `tools/` 下 `npm ci && node minify-web.mjs --src <runtime>/web`（详见 `tools/README.md`）
 
@@ -35,7 +36,7 @@ Pear Admin Layui 4.x —— 基于 Layui + jQuery 的开箱即用后台管理前
 - 其他模块：`auth.js`（后台认证与同源请求公共接口，对接 `/api/admin/*`：初始化/登录/登出/`me`/菜单，供 `init.html`、`login.html`、`index.html` 等业务页面调用）、`menuSearch.js`（菜单搜索）、`messageCenter.js`（站内消息）、`fullscreen.js`（全屏）、`button.js`（按钮 loading 动画）、`tools.js`（debounce、imageToBase64）、`editor.js`（富文本编辑器，基于 wangEditor 5，支持 textarea 同步、只读、全屏与暗色适配）、`qrcode.js`（二维码生成，基于 qrcode-generator，支持尺寸/纠错等级/静区/颜色、中心 logo 与 PNG 下载，适配暗色）、`notice.js`（轻量 Toast Notification 通知，支持类型/位置/进度条/操作按钮、实例更新，适配明暗主题与移动端）；第三方库封装在 `module/extends/`（`yaml`、`toast`、`popup`、`nprogress`、`echarts`、`echartsTheme`、`count`、`wangeditor`、`qrcode-generator`）。
 - 样式：`admin/css/`（框架样式，含 `variables.css` 主题变量与 `admin.dark.css` 暗色模式）、`component/pear/css/`（Pear 组件样式）。
 - 示例页面：`view/` 下为 HTML 片段（非完整文档），由 `page`/`tabPage` 通过 AJAX 注入 `#content` 对应的 `.pear-page-content`。
-- 后台（lula_admin）：`lula/lualib/admin/` 按 `core/`、`repo/`、`auth/`、`menu/`、`http/` 分层（`init.lua` 为组合根）；`lula/scripts/admin/cli.lua` 是跨平台脚手架/运维 CLI（`cli/` 下的 `init`/`sync`/`link`/`web`/`sql`/`test`/`run`/`doctor` 子命令），`httpd.lua` 为兼容启动入口；`lula/config/admin.example.json` 为运行配置示例；`lula/sql/admin.sql` 为 MySQL 表结构与种子数据（同步到 runtime 后手动导入）；`lula/ecosystem.config.js` 为 PM2 配置（同步到 runtime 根，按 runtime 解析 `cwd`/配置/日志路径）；详见 `lula/README.md`。
+- 后台（lula_admin）：`lula/lualib/admin/` 按 `core/`、`repo/`、`auth/`、`menu/`、`http/` 分层（`init.lua` 为组合根）；`lula/scripts/admin/cli.lua` 是跨平台脚手架/运维 CLI（`cli/` 下的 `init`/`sync`/`link`/`web`/`sql`/`passwd`/`test`/`run`/`doctor` 子命令），`httpd.lua` 为兼容启动入口；`lula/config/admin.example.json` 为运行配置示例；`lula/sql/admin.sql` 为 MySQL 表结构与种子数据（同步到 runtime 后手动导入）；`lula/ecosystem.config.js` 为 PM2 配置（同步到 runtime 根，按 runtime 解析 `cwd`/配置/日志路径）；详见 `lula/README.md`。
 
 ## Conventions
 
