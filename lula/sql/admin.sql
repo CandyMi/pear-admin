@@ -361,5 +361,5 @@ ON DUPLICATE KEY UPDATE
 -- ----------------------------------------------------------------------------
 
 -- 过期数据清理 (可定时执行或登录时顺带清理):
---   DELETE FROM lula_admin_login_challenge WHERE expires_at < UTC_TIMESTAMP(3) - INTERVAL 1 DAY;
---   DELETE FROM lula_admin_session WHERE expires_at < UTC_TIMESTAMP(3) - INTERVAL 1 DAY;
+--   DELETE FROM lula_admin_login_challenge WHERE expires_at < UTC_TIMESTAMP(3);
+--   DELETE FROM lula_admin_session WHERE expires_at < UTC_TIMESTAMP(3) OR revoked_at IS NOT NULL;

@@ -87,7 +87,7 @@ function Service:login_init()
     return Result.fail(409, '系统尚未初始化')
   end
 
-  -- 顺带清理一天前的过期 challenge (失败不影响主流程)
+  -- 顺带清理已过期的 challenge (失败不影响主流程)
   local _, cerr = self.auth:cleanup_challenges()
   if cerr then
     Logger.error('login_init.cleanup', cerr)

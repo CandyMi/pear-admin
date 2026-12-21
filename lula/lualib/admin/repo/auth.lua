@@ -8,7 +8,7 @@ local class = require "class"
 
 local SQL = {
   -- 登录 Challenge
-  challenge_cleanup = 'DELETE FROM lula_admin_login_challenge WHERE expires_at < UTC_TIMESTAMP(3) - INTERVAL 1 DAY',
+  challenge_cleanup = 'DELETE FROM lula_admin_login_challenge WHERE expires_at < UTC_TIMESTAMP(3)',
   challenge_insert = 'INSERT INTO lula_admin_login_challenge (lula_nonce, lula_state_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 300 SECOND))',
   challenge_consume = 'UPDATE lula_admin_login_challenge SET used_at = UTC_TIMESTAMP(3) WHERE lula_nonce = ? AND lula_state_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3)',
 
@@ -45,7 +45,7 @@ function Auth:ctor(db)
   self.db = db
 end
 
----comment 清理一天前的过期 challenge
+---comment 清理已过期的 challenge (过期即不可用, 不再保留窗口)
 ---@return table? result, string? err
 function Auth:cleanup_challenges()
   return self.db:execute(SQL.challenge_cleanup)

@@ -200,6 +200,21 @@ do
   check(pwd:verify('secret', 'pbkdf2$sha256$iter=9999$' .. z) == false, 'password verify iter too small')
   check(pwd:verify('secret', 'pbkdf2$sha256$iter=1000001$' .. z) == false, 'password verify iter too large')
   check(pwd:verify('secret', 'scrypt$N=32768,r=8,p=1$' .. z) == false, 'password verify rejects scrypt')
+
+  -- Auth repo: challenge 清理按"已过期"立即删除, 不保留额外窗口
+  local AuthRepo = require 'admin.repo.auth'
+  local captured
+  local repo = AuthRepo({ execute = function (_, sql)
+    captured = sql
+    return { affected_rows = 0 }
+  end })
+  repo:cleanup_challenges()
+  check(type(captured) == 'string'
+    and captured:find('DELETE FROM lula_admin_login_challenge', 1, true) ~= nil,
+    'auth repo: challenge cleanup sql')
+  check(captured:find('expires_at < UTC_TIMESTAMP(3)', 1, true) ~= nil
+    and captured:find('INTERVAL 1 DAY', 1, true) == nil,
+    'auth repo: challenge cleanup removes all expired rows')
 end
 
 -- ── 4. 菜单构建 ─────────────────────────────────────────────────────────
