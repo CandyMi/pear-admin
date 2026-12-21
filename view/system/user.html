@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.6" />
+<link rel="stylesheet" href="../../admin/css/other/system.css?v=4.0.9" />
 
 <div id="userPage" class="pear-container pear-system-page">
 	<div class="layui-card pear-search-card">
@@ -292,22 +292,64 @@
 			});
 		}
 
+		// 分配角色弹层: 卡片式多选列表 (原生 checkbox, 不参与 layui form 渲染)
+		function buildRoleAssignList(checkedMap) {
+			if (!state.roles.length) {
+				return '<div class="pear-role-empty">暂无可分配角色</div>';
+			}
+			var html = '';
+			state.roles.forEach(function (r) {
+				var checked = !!(checkedMap && checkedMap[r.id]);
+				var disabled = r.status != 1;
+				var tag = '';
+				if (disabled) {
+					tag = '<span class="pear-tag pear-tag-off">已禁用</span>';
+				} else if (r.is_super) {
+					tag = '<span class="pear-tag pear-tag-ok">超管</span>';
+				}
+				html += '<label class="pear-role-option' + (checked ? ' is-checked' : '') + (disabled ? ' is-disabled' : '') + '">' +
+					'<input type="checkbox" name="role_ids" value="' + r.id + '"' + (checked ? ' checked' : '') + '>' +
+					'<span class="pear-role-mark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"></path></svg></span>' +
+					'<span class="pear-role-info">' +
+						'<span class="pear-role-name">' + util.escape(r.name || r.code || '') + '</span>' +
+						(r.code ? '<span class="pear-role-code">' + util.escape(r.code) + '</span>' : '') +
+					'</span>' + tag +
+					'</label>';
+			});
+			return html;
+		}
+
+		// 刷新分配角色弹层的已选数量
+		function syncRoleAssignCount($layero) {
+			$layero.find('.pear-role-count b').text($layero.find('input[name="role_ids"]:checked').length);
+		}
+
 		function openRoleAssign(row) {
 			var checkedMap = {};
 			(row.roles || []).forEach(function (r) {
 				checkedMap[r.id] = true;
 			});
-			var html = '<div class="pear-form-box"><form class="layui-form" onsubmit="return false;">' +
-				buildRoleCheckboxes(checkedMap, 'role_ids') + '</form></div>';
+			var dialogWidth = Math.min(500, Math.max(300, ($(window).width() || 0) - 24));
+			var html = '<div class="pear-role-dialog">' +
+				'<div class="pear-role-head">' +
+					'<span>勾选该用户拥有的角色，可多选</span>' +
+					'<span class="pear-role-count">已选 <b>' + (row.roles || []).length + '</b> 项</span>' +
+				'</div>' +
+				'<div class="pear-role-list">' + buildRoleAssignList(checkedMap) + '</div>' +
+				'</div>';
 			layer.open({
 				type: 1,
 				title: '分配角色 - ' + util.escape(row.username),
-				area: ['420px', 'auto'],
+				area: [dialogWidth + 'px', 'auto'],
 				maxHeight: $(window).height() - 60,
 				content: html,
 				btn: ['保存', '取消'],
-				success: function () {
-					form.render('checkbox');
+				success: function (layero) {
+					var $layero = $(layero);
+					$layero.find('input[name="role_ids"]').on('change', function () {
+						$(this).closest('.pear-role-option').toggleClass('is-checked', this.checked);
+						syncRoleAssignCount($layero);
+					});
 				},
 				yes: function (index, layero) {
 					var roleIds = [];

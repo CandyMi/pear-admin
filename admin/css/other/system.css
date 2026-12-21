@@ -170,6 +170,153 @@
 	overflow: auto;
 }
 
+/* 分配角色弹层 */
+.pear-role-dialog {
+	padding: 16px 20px 4px;
+}
+
+.pear-role-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 12px;
+	color: #999;
+	font-size: 12px;
+	line-height: 20px;
+}
+
+.pear-role-count {
+	flex: none;
+}
+
+.pear-role-count b {
+	color: var(--global-primary-text);
+	font-weight: 600;
+}
+
+.pear-role-list {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+	max-height: 320px;
+	overflow-y: auto;
+	padding: 2px;
+}
+
+.pear-role-option {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid #e6e8eb;
+	border-radius: var(--global-border-radius);
+	background-color: #ffffff;
+	cursor: pointer;
+	user-select: none;
+	box-sizing: border-box;
+	transition: border-color .15s, background-color .15s;
+}
+
+.pear-role-option:hover,
+.pear-role-option.is-checked {
+	border-color: var(--global-primary-color);
+}
+
+.pear-role-option.is-checked {
+	background-color: rgb(from var(--global-primary-color) r g b / 8%);
+}
+
+.pear-role-option input {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.pear-role-mark {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	margin-top: 1px;
+	border: 1px solid #d2d2d2;
+	border-radius: 2px;
+	background-color: #ffffff;
+	color: transparent;
+	box-sizing: border-box;
+	transition: border-color .15s, background-color .15s;
+}
+
+/* 勾选图标使用内联 SVG 绘制, 避免字体图标受行高/字体影响导致偏移或显示不清 */
+.pear-role-mark svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.pear-role-option.is-checked .pear-role-mark {
+	border-color: var(--global-primary-color);
+	background-color: var(--global-primary-color);
+	color: var(--global-primary-contrast);
+}
+
+.pear-role-option input:focus-visible + .pear-role-mark {
+	box-shadow: 0 0 0 3px rgb(from var(--global-primary-color) r g b / 12%);
+}
+
+.pear-role-info {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.pear-role-name {
+	color: #333333;
+	font-size: 13px;
+	line-height: 18px;
+	word-break: break-all;
+}
+
+.pear-role-code {
+	color: #999999;
+	font-size: 12px;
+	line-height: 16px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.pear-role-option.is-disabled .pear-role-name {
+	color: #999999;
+}
+
+.pear-role-option .pear-tag {
+	flex: none;
+}
+
+.pear-role-empty {
+	grid-column: 1 / -1;
+	padding: 28px 0;
+	color: #999999;
+	font-size: 13px;
+	text-align: center;
+}
+
 .pear-tag {
 	display: inline-block;
 	padding: 1px 8px;
@@ -255,6 +402,15 @@
 
 	.pear-danger-option-group {
 		gap: 2px 10px;
+	}
+
+	.pear-role-dialog {
+		padding: 12px 12px 4px;
+	}
+
+	.pear-role-list {
+		grid-template-columns: 1fr;
+		max-height: 50vh;
 	}
 
 	.pear-table-toolbar {

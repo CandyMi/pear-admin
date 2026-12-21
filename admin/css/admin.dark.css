@@ -286,6 +286,44 @@
     color: rgba(255, 255, 255, .85);
 }
 
+/** role assign */
+.pear-admin-dark .pear-role-head,
+.pear-admin-dark .pear-role-code,
+.pear-admin-dark .pear-role-empty {
+    color: rgba(255, 255, 255, .45);
+}
+
+.pear-admin-dark .pear-role-option {
+    border-color: #414243;
+    background-color: #1d1e1f;
+}
+
+.pear-admin-dark .pear-role-option:hover,
+.pear-admin-dark .pear-role-option.is-checked {
+    border-color: var(--global-primary-color);
+}
+
+.pear-admin-dark .pear-role-option.is-checked {
+    background-color: rgb(from var(--global-primary-color) r g b / 18%);
+}
+
+.pear-admin-dark .pear-role-name {
+    color: rgba(255, 255, 255, .85);
+}
+
+.pear-admin-dark .pear-role-option.is-disabled .pear-role-name {
+    color: rgba(255, 255, 255, .45);
+}
+
+.pear-admin-dark .pear-role-mark {
+    border-color: rgba(255, 255, 255, .25);
+    background-color: rgba(255, 255, 255, .04);
+}
+
+.pear-admin-dark .pear-role-count b {
+    color: var(--global-primary-light);
+}
+
 /** table */
 .pear-admin-dark .layui-table {
     background-color: transparent;
