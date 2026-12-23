@@ -2,8 +2,8 @@
 --
 --   GET  /api/admin/init        初始化状态 (无需登录)
 --   POST /api/admin/init        初始化管理员 (initToken + username + password)
---   GET  /api/admin/login-init  生成登录 Challenge (nonce + state Cookie)
---   POST /api/admin/login       登录 (username + password + nonce + state Cookie)
+--   GET  /api/admin/login-init  生成登录 Challenge (nonce + 图形验证码 + state Cookie)
+--   POST /api/admin/login       登录 (username + password + nonce + captcha + state Cookie)
 --   POST /api/admin/logout      注销 (幂等, 无需登录)
 --   GET  /api/admin/me          当前用户信息 (需登录)
 --   GET  /api/admin/menu        RBAC 菜单树 (需登录)
@@ -71,6 +71,7 @@ function Api.register(server, deps)
       username = body.username,
       password = body.password,
       nonce = body.nonce,
+      captcha = body.captcha,
       state = Request.cookie(req, Constants.COOKIE_STATE),
       ip = Request.ip(req),
       user_agent = Request.user_agent(req),

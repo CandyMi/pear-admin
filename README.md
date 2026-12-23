@@ -70,8 +70,9 @@ cli.cmd run
 | `session_ttl` | 会话有效期（秒，默认 7200） |
 | `init_token` | 首次初始化令牌；空字符串表示关闭初始化接口 |
 | `cors.origins` | 跨源 Origin 白名单（空数组 = 仅同源） |
+| `captcha.*` | 登录图形验证码：`enabled`（默认 `true`）、`length`（1..8，默认 4）、`width`（40..512，默认 120）、`height`（20..256，默认 40）、`legacy`（默认 `true`，旧版点阵风格；`false` 开启抗 OCR 强化） |
 
-对应环境变量：`LULA_ADMIN_HTTP_HOST`、`LULA_ADMIN_HTTP_PORT`、`LULA_ADMIN_WEB_ROOT`、`LULA_ADMIN_DB_HOST`、`LULA_ADMIN_DB_PORT`、`LULA_ADMIN_DB_DATABASE`、`LULA_ADMIN_DB_USERNAME`、`LULA_ADMIN_DB_PASSWORD`、`LULA_ADMIN_DB_MAX`、`LULA_ADMIN_SESSION_TTL`、`LULA_ADMIN_INIT_TOKEN`、`LULA_ADMIN_CORS_ORIGINS`。
+对应环境变量：`LULA_ADMIN_HTTP_HOST`、`LULA_ADMIN_HTTP_PORT`、`LULA_ADMIN_WEB_ROOT`、`LULA_ADMIN_DB_HOST`、`LULA_ADMIN_DB_PORT`、`LULA_ADMIN_DB_DATABASE`、`LULA_ADMIN_DB_USERNAME`、`LULA_ADMIN_DB_PASSWORD`、`LULA_ADMIN_DB_MAX`、`LULA_ADMIN_SESSION_TTL`、`LULA_ADMIN_INIT_TOKEN`、`LULA_ADMIN_CORS_ORIGINS`、`LULA_ADMIN_CAPTCHA`。
 
 前后端不同源时：前端配置的 `api.base` 指向后端地址，后端将前端 Origin 加入 `cors.origins`（或 `LULA_ADMIN_CORS_ORIGINS`，逗号分隔，不含路径与末尾斜杠）；修改后需重启。
 

@@ -130,22 +130,51 @@ body{
 .tab-log-verification {
 	width: 100%;
 	display: flex;
+	align-items: center;
 }
 
 .verification-text {
 	flex: 2;
 	box-sizing: border-box;
 	margin-right: 20px;
+	min-width: 0;
 }
 
 .verification-img {
-	flex: 1;
+	flex: 0 0 120px;
 	box-sizing: border-box;
 	border: 1px solid #eeeeee;
 	border-radius: 4px;
 	height: 40px;
 	overflow: hidden;
 	text-align: center;
+	cursor: pointer;
+	user-select: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: #fff;
+}
+
+.verification-img:focus {
+	outline: none;
+	border-color: var(--global-primary-color);
+}
+
+.verification-img.is-loading {
+	opacity: .6;
+	cursor: progress;
+}
+
+.verification-img img {
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+
+.verification-img .captcha-placeholder {
+	font-size: 12px;
+	color: #999;
 }
 
 .remember-passsword {

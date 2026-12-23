@@ -240,11 +240,11 @@ layui.define(['jquery', 'layer'], function (exports) {
 		initAdmin: function (payload) {
 			return request('POST', '/init', payload, { auth: false });
 		},
-		/** 获取登录一次性 nonce (同时下发登录绑定 Cookie) */
+		/** 获取登录一次性 nonce 与图形验证码图片 (同时下发登录绑定 Cookie) */
 		loginInit: function () {
 			return request('GET', '/login-init', null, { auth: false });
 		},
-		/** 登录: { username, password, nonce } */
+		/** 登录: { username, password, nonce, captcha } */
 		login: function (payload) {
 			return request('POST', '/login', payload, { auth: false });
 		},

@@ -48,6 +48,25 @@
 											class="layui-input" lay-affix="eye">
 									</div>
 								</div>
+								<div class="layui-form-item" id="loginCaptchaItem">
+									<div class="tab-log-verification">
+										<div class="verification-text">
+											<div class="layui-input-wrap">
+												<div class="layui-input-prefix">
+													<i class="layui-icon layui-icon-vercode"></i>
+												</div>
+												<input type="text" name="captcha" id="loginCaptchaInput" value=""
+													lay-verify="required" placeholder="验证码" autocomplete="off"
+													maxlength="4" class="layui-input">
+											</div>
+										</div>
+										<div class="verification-img" id="loginCaptcha" title="点击刷新验证码"
+											role="button" tabindex="0">
+											<span class="captcha-placeholder" id="loginCaptchaPlaceholder">加载中...</span>
+											<img id="loginCaptchaImg" alt="图形验证码" style="display:none;">
+										</div>
+									</div>
+								</div>
 								<div class="login-btn">
 									<button type="button" lay-submit lay-filter="login" class="layui-btn login">登 录</button>
 								</div>
@@ -69,33 +88,45 @@
 			var yaml = layui.yaml;
 			var $ = layui.jquery;
 			var $btn = $('.login');
+			var $captchaItem = $('#loginCaptchaItem');
+			var $captchaBox = $('#loginCaptcha');
+			var $captchaImg = $('#loginCaptchaImg');
+			var $captchaPlaceholder = $('#loginCaptchaPlaceholder');
+			var $captchaInput = $('#loginCaptchaInput');
 			var nonce = '';
-			// 登录 challenge 复用: 同标签页刷新时复用未过期 nonce, 避免每次刷新都调用 login-init
+			var captchaRequired = false;
+			var noncePromise = null;
+			// 登录 challenge 复用: 同标签页刷新时复用未过期 nonce 与验证码图片, 避免每次刷新都调用 login-init
 			var NONCE_KEY = 'lula-admin:login-nonce';
 			var NONCE_TTL = 295 * 1000;       // 服务端 challenge TTL 为 300s, 留出少量余量
 			var NONCE_MIN_LEFT = 30 * 1000;   // 剩余有效期不足 30s 不复用
 
-			// 读取缓存的 nonce (sessionStorage 不可用/内容非法时返回空串, 回退为重新 login-init)
+			// 读取缓存的 nonce 与验证码图片 (sessionStorage 不可用/内容非法/旧版本缓存无 captchaEnabled 时返回 null, 回退为重新 login-init)
 			function readCachedNonce() {
 				try {
 					var raw = window.sessionStorage.getItem(NONCE_KEY);
 					if (!raw) {
-						return '';
+						return null;
 					}
 					var saved = JSON.parse(raw);
 					if (saved && typeof saved.nonce === 'string' && saved.nonce !== '' &&
+						typeof saved.captcha === 'string' && typeof saved.captchaEnabled === 'boolean' &&
+						(saved.captchaEnabled === false || saved.captcha !== '') &&
 						typeof saved.exp === 'number' && saved.exp - Date.now() > NONCE_MIN_LEFT) {
-						return saved.nonce;
+						return saved;
 					}
 					window.sessionStorage.removeItem(NONCE_KEY);
 				} catch (e) {}
-				return '';
+				return null;
 			}
 
-			function saveCachedNonce(value) {
+			function saveCachedNonce(value, captcha, captchaLength, captchaEnabled) {
 				try {
 					window.sessionStorage.setItem(NONCE_KEY, JSON.stringify({
 						nonce: value,
+						captcha: captcha || '',
+						captchaLength: captchaLength || 0,
+						captchaEnabled: captchaEnabled === true,
 						exp: Date.now() + NONCE_TTL
 					}));
 				} catch (e) {}
@@ -106,6 +137,49 @@
 				try {
 					window.sessionStorage.removeItem(NONCE_KEY);
 				} catch (e) {}
+			}
+
+			// 验证码图片加载中/加载失败状态 (保留占位提示, 避免布局跳动)
+			function setCaptchaLoading(loading) {
+				if (loading) {
+					$captchaBox.addClass('is-loading');
+					$captchaImg.hide().attr('src', '');
+					$captchaPlaceholder.show().text('加载中...');
+				} else {
+					$captchaBox.removeClass('is-loading');
+				}
+			}
+
+			function setCaptchaFailed() {
+				$captchaBox.removeClass('is-loading');
+				$captchaImg.hide().attr('src', '');
+				$captchaPlaceholder.show().text('加载失败，点击重试');
+			}
+
+			// 应用验证码: 仅当服务端显式 captcha_enabled=false 时隐藏整行; 启用但图片缺失时显示加载失败提示
+			function applyCaptcha(enabled, image, length) {
+				var hasImage = typeof image === 'string' && image !== '';
+				$captchaInput.val('');
+				if (enabled === false) {
+					captchaRequired = false;
+					$captchaItem.hide();
+					$captchaInput.prop('disabled', true);
+					$captchaBox.removeClass('is-loading');
+					$captchaImg.hide().attr('src', '');
+					return;
+				}
+				captchaRequired = hasImage;
+				$captchaItem.show();
+				$captchaInput.prop('disabled', !hasImage);
+				if (!hasImage) {
+					setCaptchaFailed();
+					return;
+				}
+				var len = typeof length === 'number' && length > 0 ? length : 4;
+				$captchaInput.attr('maxlength', len);
+				$captchaPlaceholder.hide();
+				$captchaImg.attr('src', image).show();
+				$captchaBox.removeClass('is-loading');
 			}
 
 			// 读取接口前缀配置 (api.base), 缺省/空保持同源 /api/admin
@@ -134,28 +208,55 @@
 				}
 			}
 
-			// force 为真时忽略本地缓存, 强制重新 login-init (刷新 state Cookie 与 nonce)
+			// force 为真时忽略本地缓存, 强制重新 login-init (刷新 state Cookie、nonce 与验证码)
 			function loadNonce(force) {
 				if (!force) {
 					var cached = readCachedNonce();
 					if (cached) {
-						nonce = cached;
+						nonce = cached.nonce;
+						applyCaptcha(cached.captchaEnabled, cached.captcha, cached.captchaLength);
 						return Promise.resolve();
 					}
 				}
+				if (noncePromise) {
+					return noncePromise;
+				}
 				clearCachedNonce();
-				return auth.loginInit().then(function (data) {
+				setCaptchaLoading(true);
+				noncePromise = auth.loginInit().then(function (data) {
 					nonce = data && data.nonce ? data.nonce : '';
-					if (nonce) {
-						saveCachedNonce(nonce);
+					// 后端显式返回 captcha_enabled; 旧后端无该字段时不缓存 nonce, 下次刷新重新获取
+					var captchaEnabled = !(data && data.captcha_enabled === false);
+					var captcha = data && typeof data.captcha === 'string' ? data.captcha : '';
+					var captchaLength = data && typeof data.captcha_length === 'number' ? data.captcha_length : 0;
+					if (nonce && data && typeof data.captcha_enabled === 'boolean'
+						&& (captchaEnabled === false || captcha !== '')) {
+						saveCachedNonce(nonce, captcha, captchaLength, captchaEnabled);
 					}
+					applyCaptcha(captchaEnabled, captcha, captchaLength);
 				}).catch(function (err) {
 					clearCachedNonce();
+					setCaptchaFailed();
 					if (err && err.code === 409) {
 						location.replace('/init.html');
 						return;
 					}
 					popup.failure((err && err.msg) || '服务不可用，请稍后重试');
+				}).then(function () {
+					noncePromise = null;
+				}, function (err) {
+					noncePromise = null;
+					throw err;
+				});
+				return noncePromise;
+			}
+
+			// 刷新验证码 (同时刷新 challenge/state Cookie); focus 为真时聚焦验证码输入框
+			function refreshCaptcha(focus) {
+				return loadNonce(true).then(function () {
+					if (focus && captchaRequired) {
+						$captchaInput.focus();
+					}
 				});
 			}
 
@@ -164,24 +265,39 @@
 				return !!(err && err.data && err.data.reason === 'challenge_invalid');
 			}
 
-			// 未初始化时跳转初始化页, 已初始化则获取登录一次性 nonce (优先复用未过期缓存)
+			// 已有有效会话时直接进入后台首页; 会话无效由后端 /me 401 自动清除 sid Cookie 后继续登录流程
+			function redirectIfAuthenticated() {
+				return auth.get('/me', { auth: false }).then(function () {
+					location.replace(auth.resolveRedirect());
+					return true;
+				}).catch(function () {
+					return false;
+				});
+			}
+
+			// 未初始化时跳转初始化页, 已初始化则先探测已有会话, 无有效会话时获取登录一次性 nonce (优先复用未过期缓存)
 			auth.initStatus().then(function (data) {
 				if (data && data.initialized === false) {
 					location.replace('/init.html');
 					return;
 				}
-				loadNonce();
+				return redirectIfAuthenticated().then(function (redirected) {
+					if (!redirected) {
+						loadNonce();
+					}
+				});
 			}).catch(function (err) {
 				popup.failure((err && err.msg) || '服务不可用，请稍后重试');
 			});
 
-			// 登录提交: challenge 失效时自动重新 login-init 并重试一次
-			function submitLogin(username, password, retried) {
+			// 登录提交: 验证码/challenge 一次性消费, 失败后自动刷新验证码 (不再自动重试, 验证码需重新输入)
+			function submitLogin(username, password, captcha) {
 				setLoading(true);
 				auth.login({
 					username: username,
 					password: password,
-					nonce: nonce
+					nonce: nonce,
+					captcha: captcha
 				}).then(function () {
 					clearCachedNonce();
 					var target = auth.resolveRedirect();
@@ -195,21 +311,32 @@
 						location.replace('/init.html');
 						return;
 					}
-					if (!retried && isChallengeInvalid(err)) {
-						clearCachedNonce();
-						return loadNonce(true).then(function () {
-							if (nonce) {
-								return submitLogin(username, password, true);
-							}
-							setLoading(false);
-						});
-					}
 					clearCachedNonce();
 					setLoading(false);
-					popup.failure((err && err.msg) || '登录失败');
-					loadNonce(true);
+					if (isChallengeInvalid(err) && captchaRequired) {
+						popup.warning('登录请求已失效，请重新输入验证码');
+					} else {
+						popup.failure((err && err.msg) || '登录失败');
+					}
+					refreshCaptcha(true);
 				});
 			}
+
+			// 点击/键盘触发验证码刷新
+			$captchaBox.on('click', function () {
+				if ($btn.prop('disabled')) {
+					return;
+				}
+				refreshCaptcha(true);
+			});
+			$captchaBox.on('keydown', function (e) {
+				if (e.keyCode === 13 || e.keyCode === 32) {
+					e.preventDefault();
+					if (!$btn.prop('disabled')) {
+						refreshCaptcha(true);
+					}
+				}
+			});
 
 			// 登 录 提 交
 			form.on('submit(login)', function (data) {
@@ -223,7 +350,13 @@
 					loadNonce(true);
 					return false;
 				}
-				submitLogin(field.username, field.password, false);
+				var captcha = field.captcha ? $.trim(field.captcha) : '';
+				if (captchaRequired && !captcha) {
+					popup.warning('请输入验证码');
+					$captchaInput.focus();
+					return false;
+				}
+				submitLogin(field.username, field.password, captcha);
 				return false;
 			});
 

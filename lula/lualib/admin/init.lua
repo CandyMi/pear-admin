@@ -6,7 +6,7 @@
 --   app:register(server)
 -- 依赖可注入 (password / menu_builder / web_root / seed), 便于测试。
 -- 路由入口: http/api.lua (/api/admin/*) 与 http/pages.lua (入口页面)。
--- 用法: local Admin = require "admin"; local app = Admin({ config = cfg, db = db })
+-- 依赖可注入 (password / menu_builder / web_root / seed / captcha), 便于测试。
 
 local class = require "class"
 
@@ -21,6 +21,7 @@ local Seed = require "admin.auth.seed"
 local Session = require "admin.auth.session"
 local Bootstrap = require "admin.auth.bootstrap"
 local AuthService = require "admin.auth.service"
+local Captcha = require "admin.auth.captcha"
 local ProfileService = require "admin.service.profile"
 local UserService = require "admin.service.user"
 local RoleService = require "admin.service.role"
@@ -44,6 +45,7 @@ local type = type
 ---@field menu_builder? Lua.Admin.Menu.Builder
 ---@field web_root? string @默认取 config.web_root
 ---@field seed? Lua.Admin.Auth.Seed
+---@field captcha? Lua.Admin.Auth.Captcha
 
 ---@class Lua.Admin.App
 ---@field config Lua.Admin.Config
@@ -54,6 +56,7 @@ local type = type
 ---@field seed Lua.Admin.Auth.Seed
 ---@field session Lua.Admin.Auth.Session
 ---@field bootstrap Lua.Admin.Auth.Bootstrap
+---@field captcha Lua.Admin.Auth.Captcha
 ---@field auth Lua.Admin.Auth.Service
 ---@field menu Lua.Admin.Menu.Service
 ---@field guard Lua.Admin.Http.Guard
@@ -102,8 +105,10 @@ function App:init(opt)
 
   local password = opt.password or Password()
   local seed = opt.seed or Seed()
+  local captcha = opt.captcha or Captcha(opt.config.captcha or { })
   self.password = password
   self.seed = seed
+  self.captcha = captcha
   self.session = Session({
     auth = repos.auth,
     rbac = repos.rbac,
@@ -123,6 +128,7 @@ function App:init(opt)
     user = repos.user,
     password = password,
     config = opt.config,
+    captcha = captcha,
   })
   self.menu = MenuService({
     rbac = repos.rbac,

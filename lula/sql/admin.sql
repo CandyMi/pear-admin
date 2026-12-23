@@ -4,7 +4,7 @@
 -- 覆盖:
 --   1. 账号/角色/权限(RBAC) + 用户-角色/角色-权限关联
 --   2. 服务端 Session 存储 (HttpOnly Cookie 会话, 仅存 sid 的 sha256)
---   3. 登录一次性 Challenge (nonce + 浏览器绑定 state, 防重放; 暂不做图形验证码)
+--   3. 登录一次性 Challenge (nonce + 浏览器绑定 state + 图形验证码摘要, 防重放/登录 CSRF/自动化爆破)
 --   4. 登录审计日志
 --   5. 初始化状态元数据 (init.html 首次初始化管理员使用, 依赖唯一键保证多进程安全)
 --   6. 操作审计日志 (用户/角色/权限/系统设置变更与危险操作)
@@ -176,15 +176,17 @@ CREATE TABLE IF NOT EXISTS `lula_admin_session` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='后台登录会话';
 
 -- ----------------------------------------------------------------------------
--- 登录一次性 Challenge (防重放 / 登录 CSRF 绑定; 暂不做图形验证码)
---   GET /api/admin/login-init 生成一行, 返回 nonce,
+-- 登录一次性 Challenge (防重放 / 登录 CSRF 绑定 / 图形验证码)
+--   GET /api/admin/login-init 生成一行, 返回 nonce 与图形验证码图片,
 --   并下发 lula_admin_login_state Cookie (HttpOnly, 短 TTL);
---   POST /api/admin/login 必须携带同一 Cookie 与 lula_nonce,
---   服务端原子 UPDATE used_at 占位后再校验密码.
+--   POST /api/admin/login 必须携带同一 Cookie、lula_nonce 与验证码,
+--   服务端原子 UPDATE used_at 占位后再校验验证码摘要与密码.
+--   图形验证码启用时 lula_state_hash = sha256(state .. ':' .. 验证码) (复用本列,
+--   不新增字段/迁移); 未启用时为 sha256(state).
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `lula_admin_login_challenge` (
   `lula_nonce` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '一次性随机 nonce hex',
-  `lula_state_hash` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'sha256(浏览器绑定 state) hex',
+  `lula_state_hash` CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'state 摘要 hex (启用图形验证码时为 sha256(state:验证码))',
   `expires_at` DATETIME(3) NOT NULL COMMENT 'UTC',
   `used_at` DATETIME(3) NULL DEFAULT NULL COMMENT 'UTC',
   `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'UTC',
@@ -202,7 +204,7 @@ CREATE TABLE IF NOT EXISTS `lula_admin_login_log` (
   `ip` VARCHAR(64) NOT NULL DEFAULT '',
   `user_agent` VARCHAR(255) NOT NULL DEFAULT '',
   `result` TINYINT NOT NULL DEFAULT 0 COMMENT '1=成功 0=失败',
-  `reason` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '失败原因码: bad_credentials/disabled/challenge_invalid/init_required 等',
+  `reason` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '失败原因码: bad_credentials/disabled/challenge_invalid/captcha_invalid/init_required 等',
   `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'UTC',
   PRIMARY KEY (`id`),
   KEY `idx_lula_admin_login_log_user_time` (`user_id`, `created_at`),

@@ -6,6 +6,8 @@
 --
 -- 安全要点:
 --   - login challenge: nonce + 浏览器绑定 state Cookie, 原子 UPDATE used_at 占位 (affected_rows=1)
+--   - 图形验证码: 验证码摘要与 state 绑定写入现有 lula_state_hash (sha256(state:验证码), 无需改表),
+--     一次性校验; 校验失败同样消费 challenge, 前端重新 login-init
 --   - 用户不存在也执行 dummy PBKDF2, 降低账号枚举的时序差异
 --   - session 只存 sha256(sid); Cookie 中为原始 sid; 鉴权 JOIN user 要求相关条件全满足
 -- 时间一律 UTC: SQL 统一使用 UTC_TIMESTAMP(3), 连接会话由 db.lua 设置 time_zone='+00:00'。
@@ -22,6 +24,10 @@ local class = require "class"
 
 local type, tonumber = type, tonumber
 local setmetatable = setmetatable
+local os_time = os.time
+
+-- 过期 challenge 清理节流间隔 (秒): 避免每次 login-init 都执行 DELETE
+local CHALLENGE_CLEANUP_INTERVAL = 60
 
 ---@class Lua.Admin.Auth.ServiceDeps
 ---@field meta Lua.Admin.Repo.Meta
@@ -29,6 +35,7 @@ local setmetatable = setmetatable
 ---@field user Lua.Admin.Repo.User
 ---@field password Lua.Admin.Auth.Password
 ---@field config Lua.Admin.Config
+---@field captcha? Lua.Admin.Auth.Captcha @图形验证码 (未传视为不启用, 便于测试注入)
 
 ---@class Lua.Admin.Auth.Service
 local Service = class.class('Lua.Admin.Auth.Service')
@@ -49,6 +56,14 @@ function Service:init(deps)
   self.user = deps.user
   self.password = deps.password
   self.config = deps.config
+  self.captcha = deps.captcha
+  self._challenge_cleanup_at = nil
+end
+
+---comment 是否启用图形验证码 (未注入 captcha 或 enabled=false 时关闭)
+---@return boolean
+function Service:_captcha_enabled()
+  return self.captcha ~= nil and self.captcha.enabled ~= false
 end
 
 ---comment 查询是否已初始化 (lula_admin_meta.initialized_at 是否存在)
@@ -75,7 +90,7 @@ function Service:_login_log(user_id, username, ip, user_agent, result, reason)
   end
 end
 
----comment 生成一次性登录 Challenge (nonce + 浏览器绑定 state)
+---comment 生成一次性登录 Challenge (nonce + 浏览器绑定 state + 图形验证码)
 ---@return table @Result
 function Service:login_init()
   local initialized, ierr = self:_is_initialized()
@@ -87,15 +102,40 @@ function Service:login_init()
     return Result.fail(409, '系统尚未初始化')
   end
 
-  -- 顺带清理已过期的 challenge (失败不影响主流程)
-  local _, cerr = self.auth:cleanup_challenges()
-  if cerr then
-    Logger.error('login_init.cleanup', cerr)
+  -- 顺带清理已过期的 challenge (节流: 每进程最多每 60 秒一次; 失败不影响主流程)
+  local now = os_time()
+  if self._challenge_cleanup_at == nil or now - self._challenge_cleanup_at >= CHALLENGE_CLEANUP_INTERVAL then
+    self._challenge_cleanup_at = now
+    local _, cerr = self.auth:cleanup_challenges()
+    if cerr then
+      Logger.error('login_init.cleanup', cerr)
+    end
   end
 
   local nonce = Crypto.random_hex(32)
   local state = Crypto.random_hex(32)
-  local state_hash = Crypto.sha256_hex(state)
+  local captcha_enabled = self:_captcha_enabled()
+  local captcha_image = nil
+  local captcha_length = nil
+  local state_hash
+  if captcha_enabled then
+    local gen, gerr = self.captcha:generate()
+    if not gen or type(gen.code) ~= 'string' or gen.code == ''
+      or type(gen.image) ~= 'string' or gen.image == '' then
+      Logger.error('login_init.captcha', gerr or 'invalid captcha result')
+      return Result.fail(500, '服务器内部错误')
+    end
+    -- 验证码摘要与 state 绑定后存入 challenge.lula_state_hash, 不新增表字段
+    state_hash = self.captcha:state_hash(state, gen.code)
+    if state_hash == '' then
+      Logger.error('login_init.captcha', 'invalid captcha state hash')
+      return Result.fail(500, '服务器内部错误')
+    end
+    captcha_image = gen.image
+    captcha_length = self.captcha.length or 4
+  else
+    state_hash = Crypto.sha256_hex(state)
+  end
 
   local ret, err = self.auth:create_challenge(nonce, state_hash)
   if not ret then
@@ -103,7 +143,12 @@ function Service:login_init()
     return Result.fail(500, '服务器内部错误')
   end
 
-  return Result.ok({ nonce = nonce }, {
+  local data = { nonce = nonce, captcha_enabled = captcha_enabled }
+  if captcha_image then
+    data.captcha = captcha_image
+    data.captcha_length = captcha_length
+  end
+  return Result.ok(data, {
     {
       name = Constants.COOKIE_STATE,
       value = state,
@@ -118,21 +163,26 @@ function Service:login_init()
 end
 
 ---comment 登录
----@param input table @{ username, password, nonce, state, ip, user_agent }
+---@param input table @{ username, password, nonce, captcha?, state, ip, user_agent }
 ---@return table @Result
 function Service:login(input)
   input = type(input) == 'table' and input or { }
   local username = type(input.username) == 'string' and input.username or ''
   local password = type(input.password) == 'string' and input.password or ''
   local nonce = type(input.nonce) == 'string' and input.nonce or ''
+  local captcha_answer = type(input.captcha) == 'string' and input.captcha or ''
   local state = type(input.state) == 'string' and input.state or ''
   local ip = Text.clamp(input.ip, 64)
   local user_agent = Text.clamp(input.user_agent, 255)
+  local captcha_enabled = self:_captcha_enabled()
 
   if username == '' or password == '' or nonce == '' then
     return Result.fail(400, '参数不完整')
   end
-  if #username > 64 or #password > 256 then
+  if captcha_enabled and (captcha_answer == '' or captcha_answer:match('^%s*$') ~= nil) then
+    return Result.fail(400, '请输入验证码')
+  end
+  if #username > 64 or #password > 256 or #captcha_answer > 64 then
     return Result.fail(400, '参数不合法')
   end
 
@@ -154,14 +204,40 @@ function Service:login(input)
   end
 
   -- 原子消费 challenge: 必须 affected_rows == 1 才继续 (防重放/防跨站登录)
-  local state_hash = Crypto.sha256_hex(state)
-  local upd, uerr = self.auth:consume_challenge(nonce, state_hash)
-  if not upd then
-    Logger.error('login.challenge', uerr)
-    return Result.fail(500, '服务器内部错误', clear_state)
-  end
-  if (tonumber(upd.affected_rows) or 0) ~= 1 then
-    return Result.fail(401, '登录请求已失效，请刷新后重试', clear_state, invalid_challenge)
+  if captcha_enabled then
+    -- 先查 challenge 中已绑定的 state+验证码摘要, 再原子消费; 消费后再校验验证码, 防止同一 challenge 反复猜验证码
+    local rows, qerr = self.auth:find_challenge_state(nonce)
+    if not rows then
+      Logger.error('login.challenge_state', qerr)
+      return Result.fail(500, '服务器内部错误', clear_state)
+    end
+    local stored_hash = rows[1] and rows[1].lula_state_hash or ''
+    if type(stored_hash) ~= 'string' or stored_hash == '' then
+      return Result.fail(401, '登录请求已失效，请刷新后重试', clear_state, invalid_challenge)
+    end
+    local upd, uerr = self.auth:consume_challenge(nonce, stored_hash)
+    if not upd then
+      Logger.error('login.challenge', uerr)
+      return Result.fail(500, '服务器内部错误', clear_state)
+    end
+    if (tonumber(upd.affected_rows) or 0) ~= 1 then
+      return Result.fail(401, '登录请求已失效，请刷新后重试', clear_state, invalid_challenge)
+    end
+    -- 图形验证码: 在查账号/校验密码之前校验 (失败同样已消费 challenge)
+    if not self.captcha:verify_state(state, captcha_answer, stored_hash) then
+      self:_login_log(nil, username, ip, user_agent, 0, 'captcha_invalid')
+      return Result.fail(401, '验证码错误', clear_state, { reason = 'captcha_invalid' })
+    end
+  else
+    local state_hash = Crypto.sha256_hex(state)
+    local upd, uerr = self.auth:consume_challenge(nonce, state_hash)
+    if not upd then
+      Logger.error('login.challenge', uerr)
+      return Result.fail(500, '服务器内部错误', clear_state)
+    end
+    if (tonumber(upd.affected_rows) or 0) ~= 1 then
+      return Result.fail(401, '登录请求已失效，请刷新后重试', clear_state, invalid_challenge)
+    end
   end
 
   local rows, qerr = self.user:find_by_username(username)

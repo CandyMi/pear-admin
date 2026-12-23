@@ -50,6 +50,7 @@ do
     'admin.core.validate', 'admin.core.audit', 'admin.core.sqltext',
     'admin.repo.meta', 'admin.repo.user', 'admin.repo.auth', 'admin.repo.rbac', 'admin.repo.log', 'admin.repo.setting',
     'admin.auth.password', 'admin.auth.seed', 'admin.auth.session', 'admin.auth.bootstrap', 'admin.auth.service',
+    'admin.auth.captcha',
     'admin.service.profile', 'admin.service.user', 'admin.service.role', 'admin.service.permission',
     'admin.service.log', 'admin.service.dashboard', 'admin.service.setting',
     'admin.menu.builder', 'admin.menu.service',
@@ -78,6 +79,12 @@ do
   eq(cfg.session_ttl, 7200, 'config default session_ttl')
   eq(cfg.init_token, '', 'config default init_token')
   check(type(cfg.cors) == 'table' and #cfg.cors.origins == 0, 'config default cors empty')
+  check(type(cfg.captcha) == 'table', 'config default captcha table')
+  eq(cfg.captcha.enabled, true, 'config default captcha.enabled')
+  eq(cfg.captcha.length, 4, 'config default captcha.length')
+  eq(cfg.captcha.width, 120, 'config default captcha.width')
+  eq(cfg.captcha.height, 40, 'config default captcha.height')
+  eq(cfg.captcha.legacy, true, 'config default captcha.legacy')
 
   local path = os.tmpname()
   local f = assert(io.open(path, 'wb'))
@@ -86,6 +93,7 @@ do
     session_ttl = 600,
     init_token = 'filetok',
     cors = { origins = { 'http://127.0.0.1:8000' } },
+    captcha = { enabled = false, length = 5, width = 140, height = 50, legacy = false },
   }))
   f:close()
   local cfg2, err2 = Config():load({
@@ -94,6 +102,7 @@ do
       LULA_ADMIN_HTTP_PORT = '9002',
       LULA_ADMIN_INIT_TOKEN = 'envtok',
       LULA_ADMIN_CORS_ORIGINS = 'http://localhost:8000, http://localhost:8000',
+      LULA_ADMIN_CAPTCHA = '1',
     },
   })
   check(cfg2 ~= nil, 'config merge: ' .. tostring(err2))
@@ -102,7 +111,26 @@ do
   eq(cfg2.init_token, 'envtok', 'env init_token overrides file')
   eq(#cfg2.cors.origins, 1, 'env cors overrides/dedup count')
   eq(cfg2.cors.origins[1], 'http://localhost:8000', 'env cors origin')
+  eq(cfg2.captcha.enabled, true, 'env captcha overrides file')
+  eq(cfg2.captcha.length, 5, 'file captcha.length')
+  eq(cfg2.captcha.width, 140, 'file captcha.width')
+  eq(cfg2.captcha.height, 50, 'file captcha.height')
+  eq(cfg2.captcha.legacy, false, 'file captcha.legacy')
   os.remove(path)
+
+  local bad_captcha, bad_captcha_err = Config():load({
+    file = '/nonexistent/lula_admin_missing.json',
+    env = { LULA_ADMIN_CAPTCHA = 'yes' },
+  })
+  check(bad_captcha == nil and type(bad_captcha_err) == 'string', 'invalid captcha env rejected')
+
+  local bad_captcha_path = os.tmpname()
+  local bcf = assert(io.open(bad_captcha_path, 'wb'))
+  bcf:write(ccjson.encode({ captcha = { length = 99 } }))
+  bcf:close()
+  local bad_captcha_cfg, bad_captcha_cfg_err = Config():load({ file = bad_captcha_path, env = { } })
+  check(bad_captcha_cfg == nil and type(bad_captcha_cfg_err) == 'string', 'invalid captcha length rejected')
+  os.remove(bad_captcha_path)
 
   local cors_path = os.tmpname()
   local cf = assert(io.open(cors_path, 'wb'))
@@ -182,10 +210,51 @@ end
 do
   eq(#Crypto.sha256_hex('x'), 64, 'sha256 hex length')
   eq(#Crypto.random_hex(16), 32, 'random hex length')
+  eq(Crypto.b64encode('abc'), 'YWJj', 'crypto b64encode')
   eq(Text.clamp('abcdef', 3), 'abc', 'clamp ascii')
   eq(Text.clamp('中文ab', 2), '中文', 'clamp utf8')
   eq(Text.clamp(nil, 3), '', 'clamp nil')
   eq(Text.url_encode('/'), '%2F', 'url_encode')
+
+  local Captcha = require 'admin.auth.captcha'
+  local cap = Captcha({ })
+  eq(cap.enabled, true, 'captcha default enabled')
+  eq(cap.length, 4, 'captcha default length')
+  eq(cap.legacy, true, 'captcha default legacy')
+  eq(cap:state_hash('st1', ' abcd '), Crypto.sha256_hex('st1:ABCD'), 'captcha state_hash normalizes')
+  check(cap:verify_state('st1', 'abcd', cap:state_hash('st1', 'ABCD')), 'captcha verify case-insensitive')
+  check(not cap:verify_state('st1', '', cap:state_hash('st1', 'ABCD')), 'captcha verify empty answer')
+  check(not cap:verify_state('', 'ABCD', cap:state_hash('st1', 'ABCD')), 'captcha verify empty state')
+  check(not cap:verify_state('st1', 'ABCD', ''), 'captcha verify empty stored')
+  check(not cap:verify_state('st2', 'ABCD', cap:state_hash('st1', 'ABCD')), 'captcha verify state mismatch')
+  eq(Captcha({ enabled = false }).enabled, false, 'captcha disabled option')
+  local seen_captcha_opt
+  local cap_fake = Captcha({ width = 100, height = 36 })
+  cap_fake._png = {
+    random_text = function (n)
+      return n == 4 and 'ABCD' or 'X'
+    end,
+    render = function (code, opt)
+      seen_captcha_opt = opt
+      return 'PNGDATA:' .. code
+    end,
+  }
+  local gen_fake, gerr_fake = cap_fake:generate()
+  check(gen_fake ~= nil and gerr_fake == nil, 'captcha generate fake success')
+  eq(seen_captcha_opt and seen_captcha_opt.legacy, true, 'captcha generate default legacy')
+  eq(seen_captcha_opt and seen_captcha_opt.width, 100, 'captcha generate width option')
+  eq(seen_captcha_opt and seen_captcha_opt.height, 36, 'captcha generate height option')
+  eq(gen_fake and gen_fake.code, 'ABCD', 'captcha generate fake code')
+  eq(gen_fake and gen_fake.image, 'data:image/png;base64,' .. Crypto.b64encode('PNGDATA:ABCD'),
+    'captcha generate fake image data url')
+  local png_ok = pcall(require, 'admin.zlib.png')
+  if png_ok then
+    local gen, gerr = cap:generate()
+    check(gen ~= nil and type(gen.code) == 'string' and #gen.code == 4,
+      'captcha generate code: ' .. tostring(gerr))
+    check(gen ~= nil and type(gen.image) == 'string'
+      and gen.image:find('^data:image/png;base64,') ~= nil, 'captcha generate image data url')
+  end
 
   local pwd = Password()
   local stored, herr = pwd:hash('secret')
@@ -215,6 +284,30 @@ do
   check(captured:find('expires_at < UTC_TIMESTAMP(3)', 1, true) ~= nil
     and captured:find('INTERVAL 1 DAY', 1, true) == nil,
     'auth repo: challenge cleanup removes all expired rows')
+
+  -- Auth repo: challenge 使用现有 lula_state_hash 字段, 并支持读取摘要后再原子消费
+  local sqls = { }
+  local repo2 = AuthRepo({
+    execute = function (_, sql, ...)
+      sqls[#sqls + 1] = { kind = 'execute', sql = sql, args = { ... } }
+      return { affected_rows = 1 }
+    end,
+    query = function (_, sql, ...)
+      sqls[#sqls + 1] = { kind = 'query', sql = sql, args = { ... } }
+      return { { lula_state_hash = 'state-hash' } }
+    end,
+  })
+  repo2:create_challenge('n1', 's1')
+  check(sqls[1].sql:find('lula_state_hash', 1, true) ~= nil, 'auth repo: challenge insert includes state hash')
+  check(sqls[1].sql:find('lula_captcha_hash', 1, true) == nil, 'auth repo: no extra captcha column')
+  eq(sqls[1].args[2], 's1', 'auth repo: challenge insert state hash arg')
+  local state_rows = repo2:find_challenge_state('n1')
+  eq(state_rows[1].lula_state_hash, 'state-hash', 'auth repo: find challenge state hash')
+  check(sqls[2].sql:find('SELECT lula_state_hash', 1, true) ~= nil
+    and sqls[2].sql:find('used_at IS NULL', 1, true) ~= nil,
+    'auth repo: challenge state select sql')
+  local consumed = repo2:consume_challenge('n1', 's1')
+  eq(consumed.affected_rows, 1, 'auth repo: consume affected rows')
 end
 
 -- ── 4. 菜单构建 ─────────────────────────────────────────────────────────
@@ -431,6 +524,7 @@ local function make_auth_env(opt)
     cleanup_called = 0,
     challenge_created = nil,
     challenge_consumed = 0,
+    challenge_state_queries = 0,
     consumed = nil,
     sessions_created = nil,
     touch_login = nil,
@@ -461,6 +555,17 @@ local function make_auth_env(opt)
         return nil, 'db fail'
       end
       return { affected_rows = 1 }
+    end,
+    find_challenge_state = function (_, nonce)
+      state.challenge_state_queries = (state.challenge_state_queries or 0) + 1
+      state.challenge_state_nonce = nonce
+      if opt.challenge_state_fail then
+        return nil, 'db fail'
+      end
+      if opt.challenge_state_hash then
+        return { { lula_state_hash = opt.challenge_state_hash } }
+      end
+      return { }
     end,
     consume_challenge = function (_, nonce, state_hash)
       state.challenge_consumed = state.challenge_consumed + 1
@@ -519,6 +624,7 @@ local function make_auth_env(opt)
   local config = { session_ttl = opt.ttl or 7200 }
   local svc = AuthService({
     meta = meta, auth = auth_repo, user = user_repo, password = password, config = config,
+    captcha = opt.captcha,
   })
   return svc, state
 end
@@ -540,6 +646,15 @@ do
   eq(make_auth_env({ initialized = false }):login_init().code, 409, 'login_init uninitialized -> 409')
   eq(make_auth_env({ meta_error = 'db down' }):login_init().code, 500, 'login_init db error -> 500')
   eq(make_auth_env({ create_challenge_fail = true }):login_init().code, 500, 'login_init insert error -> 500')
+
+  -- login_init 过期 challenge 清理节流 (60s 内不重复 DELETE)
+  local svc_cleanup, st_cleanup = make_auth_env({ })
+  eq(svc_cleanup:login_init().code, 200, 'login_init cleanup throttle first call')
+  eq(svc_cleanup:login_init().code, 200, 'login_init cleanup throttle second call')
+  eq(st_cleanup.cleanup_called, 1, 'login_init cleanup throttled within interval')
+  svc_cleanup._challenge_cleanup_at = os.time() - 61
+  eq(svc_cleanup:login_init().code, 200, 'login_init cleanup throttle expired call')
+  eq(st_cleanup.cleanup_called, 2, 'login_init cleanup after interval')
 
   -- login success
   local user = { id = 7, username = 'alice', password_hash = 'good:pw', status = 1 }
@@ -609,6 +724,96 @@ do
     'login query db error -> 500')
   eq(make_auth_env({ user = user, session_fail = true }):login({ username = 'alice', password = 'pw', nonce = 'n', state = 's' }).code, 500,
     'login session insert error -> 500')
+
+  -- captcha enabled: 验证码摘要绑定在 challenge.state_hash, login_init 返回图片; login 一次性校验
+  local Captcha = require 'admin.auth.captcha'
+  local fake_captcha = Captcha({ enabled = true, length = 4 })
+  fake_captcha._png = {
+    random_text = function ()
+      return 'ABCD'
+    end,
+    render = function (code)
+      return 'PNG:' .. code
+    end,
+  }
+  local cap_hash = fake_captcha:state_hash('st1', 'ABCD')
+  local svc_c1, st_c1 = make_auth_env({ captcha = fake_captcha })
+  local r_c1 = svc_c1:login_init()
+  eq(r_c1.code, 200, 'login_init captcha code')
+  eq(r_c1.data.captcha_enabled, true, 'login_init captcha enabled flag')
+  eq(r_c1.data.captcha, 'data:image/png;base64,' .. Crypto.b64encode('PNG:ABCD'), 'login_init captcha image')
+  eq(r_c1.data.captcha_length, 4, 'login_init captcha length')
+  eq(st_c1.challenge_created.state_hash, Crypto.sha256_hex(r_c1.cookies[1].value .. ':ABCD'),
+    'login_init challenge binds captcha in state hash')
+
+  local svc_c2, st_c2 = make_auth_env({ captcha = fake_captcha, challenge_state_hash = cap_hash, user = user })
+  local r_c2 = svc_c2:login({
+    username = 'alice', password = 'pw', nonce = 'n1', state = 'st1', captcha = ' abcd ',
+  })
+  eq(r_c2.code, 200, 'login captcha success code')
+  eq(st_c2.consumed.state_hash, cap_hash, 'login captcha consumes stored state hash')
+  eq(#st_c2.login_logs, 1, 'login captcha success audit')
+
+  local svc_c3, st_c3 = make_auth_env({ captcha = fake_captcha, challenge_state_hash = cap_hash, user = user })
+  local r_c3 = svc_c3:login({
+    username = 'alice', password = 'pw', nonce = 'n1', state = 'st1', captcha = 'WXYZ',
+  })
+  eq(r_c3.code, 401, 'login wrong captcha -> 401')
+  eq(r_c3.msg, '验证码错误', 'login wrong captcha msg')
+  check(r_c3.data ~= nil and r_c3.data.reason == 'captcha_invalid', 'login wrong captcha reason')
+  eq(st_c3.user_queries, 0, 'login wrong captcha no user query')
+  eq(st_c3.challenge_consumed, 1, 'login wrong captcha consumes challenge')
+  eq(#st_c3.login_logs, 1, 'login wrong captcha audit')
+  eq(st_c3.login_logs[1].reason, 'captcha_invalid', 'login wrong captcha audit reason')
+  eq(#r_c3.clear_cookies, 1, 'login wrong captcha clears state')
+
+  local svc_c4, st_c4 = make_auth_env({ captcha = fake_captcha })
+  local r_c4 = svc_c4:login({ username = 'alice', password = 'pw', nonce = 'n1', state = 'st1' })
+  eq(r_c4.code, 400, 'login missing captcha -> 400')
+  eq(r_c4.msg, '请输入验证码', 'login missing captcha msg')
+  eq(st_c4.challenge_consumed, 0, 'login missing captcha no consume')
+  eq(st_c4.challenge_state_queries, 0, 'login missing captcha no challenge state query')
+
+  local svc_c4b, st_c4b = make_auth_env({ captcha = fake_captcha, user = user })
+  local r_c4b = svc_c4b:login({
+    username = 'alice', password = 'pw', nonce = 'n1', state = 'st1', captcha = 'ABCD',
+  })
+  eq(r_c4b.code, 401, 'login captcha missing challenge -> 401')
+  check(r_c4b.data ~= nil and r_c4b.data.reason == 'challenge_invalid', 'login captcha missing challenge reason')
+  eq(st_c4b.challenge_consumed, 0, 'login captcha missing challenge no consume')
+
+  eq(make_auth_env({ captcha = fake_captcha, challenge_state_fail = true })
+    :login({ username = 'alice', password = 'pw', nonce = 'n1', state = 'st1', captcha = 'ABCD' }).code,
+    500, 'login captcha state query error -> 500')
+
+  local bad_captcha = {
+    enabled = true,
+    length = 4,
+    generate = function ()
+      return nil, 'libz missing'
+    end,
+  }
+  eq(make_auth_env({ captcha = bad_captcha }):login_init().code, 500, 'login_init captcha generate fail -> 500')
+
+  local off_captcha = {
+    enabled = false,
+    length = 4,
+    generate = function ()
+      error('should not generate captcha')
+    end,
+    verify_state = function ()
+      error('should not verify captcha')
+    end,
+  }
+  local svc_c5, st_c5 = make_auth_env({ captcha = off_captcha, user = user })
+  local r_c5 = svc_c5:login_init()
+  eq(r_c5.code, 200, 'login_init captcha disabled code')
+  eq(r_c5.data.captcha_enabled, false, 'login_init captcha disabled flag')
+  check(r_c5.data.captcha == nil, 'login_init captcha disabled omits image')
+  eq(st_c5.challenge_created.state_hash, Crypto.sha256_hex(r_c5.cookies[1].value),
+    'login_init captcha disabled plain state hash')
+  local r_c6 = svc_c5:login({ username = 'alice', password = 'pw', nonce = 'n1', state = 'st1' })
+  eq(r_c6.code, 200, 'login captcha disabled skips verify')
 
   -- logout
   local svc8, st8 = make_auth_env({ })
@@ -1101,7 +1306,7 @@ do
   local login_res = new_res()
   server.map['/api/admin/login'](new_req({
     method = 'POST', path = '/api/admin/login',
-    body = '{"username":"u","password":"p","nonce":"n"}',
+    body = '{"username":"u","password":"p","nonce":"n","captcha":"C1"}',
     ip = '9.9.9.9',
     headers = {
       ['X-Requested-With'] = 'XMLHttpRequest',
@@ -1116,6 +1321,7 @@ do
   eq(calls.login.username, 'u', 'api login username')
   eq(calls.login.password, 'p', 'api login password')
   eq(calls.login.nonce, 'n', 'api login nonce')
+  eq(calls.login.captcha, 'C1', 'api login captcha')
   eq(calls.login.state, 'st123', 'api login reads state cookie')
   eq(calls.login.ip, '9.9.9.9', 'api login ip')
   eq(calls.login.user_agent, 'TestUA', 'api login user agent')
@@ -1397,15 +1603,23 @@ local function new_fake_db()
     if sql:find('perm_type IN (1, 2)', 1, true) then
       return { }
     end
+    if sql:find('SELECT lula_state_hash FROM lula_admin_login_challenge', 1, true) then
+      return { { lula_state_hash = self.challenge_state_hash or '' } }
+    end
     return { }
   end
   function db:execute(sql, ...)
+    local args = { ... }
     self.executes[#self.executes + 1] = sql
     if sql:find('INSERT INTO lula_admin_meta', 1, true) then
       if self.initialized then
         return nil, '{"errcode":"1062","sqlstate":"23000","severity":"ERROR","info":"Duplicate entry"}'
       end
       self.initialized = true
+      return { affected_rows = 1 }
+    end
+    if sql:find('INSERT INTO lula_admin_login_challenge', 1, true) then
+      self.challenge_state_hash = args[2] or ''
       return { affected_rows = 1 }
     end
     if sql:find('INSERT INTO lula_admin_user ', 1, true) then
@@ -1461,7 +1675,22 @@ do
     end,
   }
   local db = new_fake_db()
-  local app = Admin({ config = cfg, db = db, password = fake_password, seed = noop_seed })
+  local fake_captcha = {
+    enabled = true,
+    length = 4,
+    generate = function ()
+      return { code = 'ABCD', image = 'data:image/png;base64,AAAA' }
+    end,
+    state_hash = function (_, state, answer)
+      return Crypto.sha256_hex(state .. ':' .. answer)
+    end,
+    verify_state = function (_, state, answer, stored)
+      return stored == Crypto.sha256_hex(state .. ':' .. answer)
+    end,
+  }
+  local app = Admin({
+    config = cfg, db = db, password = fake_password, seed = noop_seed, captcha = fake_captcha,
+  })
   local server = new_server()
   app:register(server)
   check(server.cors == nil, 'app cors disabled when origins empty')
@@ -1508,6 +1737,8 @@ do
   eq(li_res.status, 200, 'app login-init status')
   local nonce = li_res.body.data.nonce
   check(type(nonce) == 'string' and #nonce == 64, 'app login-init nonce')
+  eq(li_res.body.data.captcha_enabled, true, 'app login-init captcha enabled')
+  eq(li_res.body.data.captcha, 'data:image/png;base64,AAAA', 'app login-init captcha')
   check(#li_res.cookies == 1 and li_res.cookies[1].name == Constants.COOKIE_STATE, 'app login-init state cookie')
   local state_cookie = li_res.cookies[1].value
 
@@ -1515,7 +1746,7 @@ do
   local login_res = new_res()
   server.map['/api/admin/login'](new_req({
     method = 'POST', path = '/api/admin/login',
-    body = ccjson.encode({ username = 'admin', password = 'pw', nonce = nonce }),
+    body = ccjson.encode({ username = 'admin', password = 'pw', nonce = nonce, captcha = 'ABCD' }),
     headers = {
       ['X-Requested-With'] = 'XMLHttpRequest',
       Host = '127.0.0.1:8080',

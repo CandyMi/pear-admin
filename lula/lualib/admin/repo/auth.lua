@@ -11,6 +11,7 @@ local SQL = {
   challenge_cleanup = 'DELETE FROM lula_admin_login_challenge WHERE expires_at < UTC_TIMESTAMP(3)',
   challenge_insert = 'INSERT INTO lula_admin_login_challenge (lula_nonce, lula_state_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 300 SECOND))',
   challenge_consume = 'UPDATE lula_admin_login_challenge SET used_at = UTC_TIMESTAMP(3) WHERE lula_nonce = ? AND lula_state_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3)',
+  challenge_state_select = 'SELECT lula_state_hash FROM lula_admin_login_challenge WHERE lula_nonce = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3) LIMIT 1',
 
   -- 会话 (鉴权 JOIN 账号, 要求会话未撤销未过期且账号启用)
   session_insert = 'INSERT INTO lula_admin_session (lula_sid_hash, user_id, ip, user_agent, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? SECOND))',
@@ -53,10 +54,17 @@ end
 
 ---comment 创建登录 challenge (5 分钟有效)
 ---@param nonce string
----@param state_hash string
+---@param state_hash string @state 摘要 (启用图形验证码时同时绑定验证码摘要)
 ---@return table? result, string? err
 function Auth:create_challenge(nonce, state_hash)
   return self.db:execute(SQL.challenge_insert, nonce, state_hash)
+end
+
+---comment 查询未消费且未过期 challenge 的 state 哈希 (启用图形验证码时先读取再原子消费)
+---@param nonce string
+---@return table? rows, string? err
+function Auth:find_challenge_state(nonce)
+  return self.db:query(SQL.challenge_state_select, nonce)
 end
 
 ---comment 原子消费 challenge (affected_rows=1 表示成功)

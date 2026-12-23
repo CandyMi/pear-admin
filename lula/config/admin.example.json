@@ -18,5 +18,12 @@
   "init_token": "",
   "cors": {
     "origins": []
+  },
+  "captcha": {
+    "enabled": true,
+    "length": 4,
+    "width": 120,
+    "height": 40,
+    "legacy": true
   }
 }

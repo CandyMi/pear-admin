@@ -101,6 +101,13 @@ end
 ---@class Lua.Admin.CorsConfig
 ---@field origins string[] @允许跨源携带凭据访问的 Origin 白名单 (scheme://host[:port])
 
+---@class Lua.Admin.CaptchaConfig
+---@field enabled boolean @登录是否要求图形验证码 (默认 true)
+---@field length integer @验证码长度 (1..8, 默认 4)
+---@field width integer @验证码图片宽度 (40..512, 默认 120)
+---@field height integer @验证码图片高度 (20..256, 默认 40)
+---@field legacy boolean @是否使用 png.lua 旧版风格 (默认 true; false 开启抗 OCR 强化)
+
 ---@class Lua.Admin.Config
 ---@field http Lua.Admin.HttpConfig @HTTP 服务配置
 ---@field web_root string @静态前端根目录(白名单同步目标)
@@ -108,6 +115,7 @@ end
 ---@field session_ttl integer @会话有效期(秒), 默认 7200
 ---@field init_token string @初始化令牌, 空串视为未配置
 ---@field cors Lua.Admin.CorsConfig @跨源 CORS 可信 Origin 白名单 (空数组表示不开启)
+---@field captcha Lua.Admin.CaptchaConfig @登录图形验证码配置
 local Config = class.class('Lua.Admin.Config')
 
 ---comment 构造 (ctor 模板: 公共状态初始化后调 init)
@@ -130,6 +138,13 @@ function Config:init()
   self.session_ttl = 7200
   self.init_token = ''
   self.cors = { origins = { } }
+  self.captcha = {
+    enabled = true,
+    length = 4,
+    width = 120,
+    height = 40,
+    legacy = true,
+  }
 end
 
 ---comment 将配置文件内容合并进当前配置(严格类型校验, 未知字段忽略)
@@ -247,6 +262,42 @@ function Config:merge(tab)
         return false, oerr
       end
       self.cors.origins = origins
+    end
+  end
+  if tab.captcha ~= nil then
+    local captcha = tab.captcha
+    if type(captcha) ~= 'table' or is_array(captcha) then
+      return false, 'captcha 必须是对象'
+    end
+    if captcha.enabled ~= nil then
+      if type(captcha.enabled) ~= 'boolean' then
+        return false, 'captcha.enabled 必须是布尔值'
+      end
+      self.captcha.enabled = captcha.enabled
+    end
+    if captcha.length ~= nil then
+      if not in_range(captcha.length, 1, 8) then
+        return false, 'captcha.length 必须是 1..8 的整数'
+      end
+      self.captcha.length = captcha.length
+    end
+    if captcha.width ~= nil then
+      if not in_range(captcha.width, 40, 512) then
+        return false, 'captcha.width 必须是 40..512 的整数'
+      end
+      self.captcha.width = captcha.width
+    end
+    if captcha.height ~= nil then
+      if not in_range(captcha.height, 20, 256) then
+        return false, 'captcha.height 必须是 20..256 的整数'
+      end
+      self.captcha.height = captcha.height
+    end
+    if captcha.legacy ~= nil then
+      if type(captcha.legacy) ~= 'boolean' then
+        return false, 'captcha.legacy 必须是布尔值'
+      end
+      self.captcha.legacy = captcha.legacy
     end
   end
   return true
@@ -387,6 +438,18 @@ function Config:apply_env(env)
     self.cors.origins = origins
   end
 
+  v = env_get(env, 'LULA_ADMIN_CAPTCHA')
+  if v ~= nil then
+    local lv = tostring(v):lower()
+    if lv == '1' or lv == 'true' then
+      self.captcha.enabled = true
+    elseif lv == '0' or lv == 'false' then
+      self.captcha.enabled = false
+    else
+      return false, 'LULA_ADMIN_CAPTCHA 必须是 true/false/1/0'
+    end
+  end
+
   return true
 end
 
@@ -447,6 +510,24 @@ function Config:validate()
     if not is_origin(self.cors.origins[i]) then
       return false, 'cors.origins 非法'
     end
+  end
+  if type(self.captcha) ~= 'table' then
+    return false, 'captcha 非法'
+  end
+  if type(self.captcha.enabled) ~= 'boolean' then
+    return false, 'captcha.enabled 非法'
+  end
+  if not in_range(self.captcha.length, 1, 8) then
+    return false, 'captcha.length 非法'
+  end
+  if not in_range(self.captcha.width, 40, 512) then
+    return false, 'captcha.width 非法'
+  end
+  if not in_range(self.captcha.height, 20, 256) then
+    return false, 'captcha.height 非法'
+  end
+  if type(self.captcha.legacy) ~= 'boolean' then
+    return false, 'captcha.legacy 非法'
   end
   return true
 end

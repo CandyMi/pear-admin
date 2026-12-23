@@ -21,4 +21,11 @@ function Crypto.random_hex(n)
   return crypto.randomkey_ex(n, true)
 end
 
+---comment base64 编码 (用于内嵌图片 DataURL 等场景)
+---@param s string
+---@return string
+function Crypto.b64encode(s)
+  return crypto.b64encode(s)
+end
+
 return Crypto
