@@ -1,14 +1,14 @@
--- lula/scripts/admin/cli/init.lua — 子命令: 初始化 runtime (空骨架 -> 可运行的 admin 服务)
+-- lula/lualib/admin/cli/init.lua — 子命令: 初始化 runtime (空骨架 -> 可运行的 admin 服务)
 --
 -- 要求 runtime 已包含 lula 骨架 (lualib/cccompatible.lua + scripts/); 本命令负责把 admin 业务源码
 -- 与前端资源装入 runtime, 不创建/不覆盖 config/admin.json。
 -- 默认复制 (跨平台); --link 仅 POSIX 可用。
 
-local Path = require "cli.path"
-local Env = require "cli.env"
-local Sync = require "cli.sync"
-local Link = require "cli.link"
-local Web = require "cli.web"
+local Path = require "admin.cli.path"
+local Env = require "admin.cli.env"
+local Sync = require "admin.cli.sync"
+local Link = require "admin.cli.link"
+local Web = require "admin.cli.web"
 
 local M = {
   summary = "初始化 runtime: 安装 admin 业务源码与前端资源 (需预先准备 lula 骨架)",

@@ -1,13 +1,13 @@
--- lula/scripts/admin/cli/web.lua — 子命令: 同步前端白名单资源到 runtime/web
+-- lula/lualib/admin/cli/web.lua — 子命令: 同步前端白名单资源到 runtime/web
 --
 -- 白名单:
 --   文件: index.html, login.html, init.html
 --   目录: component/, admin/, view/, config/   (递归复制)
 -- 跳过 '.' 开头项; 缺失项跳过并打印提示; 不删除目标中已有的其他文件。
 
-local Path = require "cli.path"
-local Fs = require "cli.fs"
-local Env = require "cli.env"
+local Path = require "admin.cli.path"
+local Fs = require "admin.cli.fs"
+local Env = require "admin.cli.env"
 
 local M = {
   summary = "同步前端白名单资源到 runtime/web (index/login/init.html + component/admin/view/config)",

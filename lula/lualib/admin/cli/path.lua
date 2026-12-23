@@ -1,7 +1,7 @@
--- lula/scripts/admin/cli/path.lua — 跨平台路径工具 (内部统一使用 '/' 作为规范分隔符)
+-- lula/lualib/admin/cli/path.lua — 跨平台路径工具 (内部统一使用 '/' 作为规范分隔符)
 --
 -- 不依赖 ccfs/lfs, 纯字符串操作, 便于单元测试; Windows 路径同样以 '/' 规范化后交给文件系统 API.
--- 用法: local Path = require "cli.path"; Path.join(runtime, "web")
+-- 用法: local Path = require "admin.cli.path"; Path.join(runtime, "web")
 
 local Path = { }
 

@@ -1,4 +1,4 @@
--- lula/scripts/admin/cli/args.lua — CLI 参数解析 (纯函数, 不依赖文件系统)
+-- lula/lualib/admin/cli/args.lua — CLI 参数解析 (纯函数, 不依赖文件系统)
 --
 -- 支持: 位置参数、--key value、--key=value、布尔开关 --flag、-- 结束选项、-h/--help。
 -- 选项规格: { { name = 'runtime', type = 'string'|'boolean', value = 'DIR', default = ..., desc = '...' }, ... }

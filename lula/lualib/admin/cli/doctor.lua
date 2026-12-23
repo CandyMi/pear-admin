@@ -1,10 +1,10 @@
--- lula/scripts/admin/cli/doctor.lua — 子命令: 检查 runtime 完整性
+-- lula/lualib/admin/cli/doctor.lua — 子命令: 检查 runtime 完整性
 --
 -- 只做本地文件/配置存在性检查, 不连接数据库; 用于确认 runtime 是否具备启动条件。
 
-local Path = require "cli.path"
-local Fs = require "cli.fs"
-local Env = require "cli.env"
+local Path = require "admin.cli.path"
+local Fs = require "admin.cli.fs"
+local Env = require "admin.cli.env"
 
 local M = {
   summary = "检查 runtime 完整性 (lula 骨架 / admin 源码 / 前端资源 / 配置 / SQL 脚本 / PM2 配置)",
@@ -40,7 +40,7 @@ function M.run(ctx, opts)
   local exe = Path.exe_name("lula", ctx.platform)
   check(Fs.is_file(join(exe)), "lula 可执行文件: " .. exe)
   check(Fs.is_file(join("lualib/admin/init.lua")), "admin 源码: lualib/admin/init.lua")
-  check(Fs.is_file(join("scripts/admin/cli.lua")), "admin CLI: scripts/admin/cli.lua")
+  check(Fs.is_file(join("lualib/admin/cli.lua")), "admin CLI: lualib/admin/cli.lua")
   check(Fs.is_file(join("cli")) and Fs.is_file(join("cli.cmd")), "CLI 包装脚本: cli / cli.cmd")
   check(Fs.is_file(join("web/index.html")), "前端资源: web/index.html")
   check(Fs.is_file(join("config/admin.example.json")), "配置示例: config/admin.example.json")

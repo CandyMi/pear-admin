@@ -1,0 +1,119 @@
+#!/bin/sh
+# bootstrap — 首次安装 (POSIX): 把 admin 业务源码、CLI 包装脚本 cli/cli.cmd 与前端资源装入纯新 lula 骨架
+#
+# 纯新骨架里还没有 <runtime>/cli (CLI 由源码安装进来), 因此首次安装用本脚本:
+#   1) 定位 runtime 骨架与其中的 lula 宿主
+#   2) 切到 runtime 后, 用宿主执行源码里的 lula/lualib/admin/cli.lua init
+#   3) 安装完成后在 runtime 内使用 ./cli <command> (Windows: cli.cmd <command>)
+# 用法: ./bootstrap --runtime <runtime> [--src <admin源码>] [--web <前端根>] [--link] [--no-web]
+# 默认: --src <repo>/lula, --web <repo>; --runtime 也可用环境变量 LULA_ADMIN_RUNTIME / LULA_ADMIN_APP_DIR
+
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+RT=""
+SRC="$HERE/lula"
+WEB="$HERE"
+LINK=0
+NO_WEB=0
+
+usage() {
+  cat <<EOF
+bootstrap — 首次安装 admin 到纯新 lula 骨架 (runtime)
+
+用法: ./bootstrap --runtime DIR [--src DIR] [--web DIR] [--link] [--no-web]
+
+选项:
+  --runtime DIR   目标 runtime 目录 (lula 骨架; 也可用 LULA_ADMIN_RUNTIME)
+  --src DIR       admin 源码根 (默认 <repo>/lula)
+  --web DIR       前端静态资源根目录 (默认 <repo>)
+  --link          使用符号链接替代复制 (仅 POSIX; 传给 init)
+  --no-web        跳过前端资源同步 (传给 init)
+  -h, --help      显示帮助
+
+安装完成后在 runtime 目录内使用 ./cli <command> (Windows: cli.cmd <command>)。
+EOF
+}
+
+abs_dir() {
+  (CDPATH= cd -- "$1" 2>/dev/null && pwd)
+}
+
+need_value() {
+  if [ -z "$2" ]; then
+    echo "[lula_admin bootstrap] 参数 $1 需要值" >&2
+    exit 2
+  fi
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --runtime) need_value "$1" "${2:-}"; RT="$2"; shift 2 ;;
+    --runtime=*) RT="${1#--runtime=}"; shift ;;
+    --src) need_value "$1" "${2:-}"; SRC="$2"; shift 2 ;;
+    --src=*) SRC="${1#--src=}"; shift ;;
+    --web) need_value "$1" "${2:-}"; WEB="$2"; shift 2 ;;
+    --web=*) WEB="${1#--web=}"; shift ;;
+    --link) LINK=1; shift ;;
+    --no-web) NO_WEB=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *)
+      echo "[lula_admin bootstrap] 未知参数: $1 (运行 ./bootstrap --help 查看用法)" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ -z "$RT" ]; then
+  RT="${LULA_ADMIN_RUNTIME:-${LULA_ADMIN_APP_DIR:-}}"
+fi
+if [ -z "$RT" ]; then
+  echo "[lula_admin bootstrap] 缺少 --runtime <runtime> (或环境变量 LULA_ADMIN_RUNTIME)" >&2
+  exit 2
+fi
+
+RT_RAW="$RT"
+RT=$(abs_dir "$RT")
+if [ -z "$RT" ] || [ ! -d "$RT" ]; then
+  echo "[lula_admin bootstrap] runtime 目录不存在: $RT_RAW" >&2
+  exit 2
+fi
+if [ ! -f "$RT/lualib/cccompatible.lua" ] || [ ! -d "$RT/scripts" ]; then
+  echo "[lula_admin bootstrap] 不是有效的 lula 骨架目录 (需包含 lualib/cccompatible.lua 与 scripts/): $RT" >&2
+  exit 2
+fi
+EXE="$RT/lula"
+if [ ! -f "$EXE" ] || [ ! -x "$EXE" ]; then
+  echo "[lula_admin bootstrap] runtime 缺少可执行的 lula 宿主: $EXE" >&2
+  exit 2
+fi
+
+SRC_RAW="$SRC"
+SRC=$(abs_dir "$SRC")
+if [ -z "$SRC" ] || [ ! -f "$SRC/lualib/admin/init.lua" ] || [ ! -f "$SRC/lualib/admin/cli.lua" ]; then
+  echo "[lula_admin bootstrap] 不是有效的 admin 源码目录 (需包含 lualib/admin/init.lua 与 lualib/admin/cli.lua): $SRC_RAW" >&2
+  exit 2
+fi
+
+if [ "$NO_WEB" = 0 ]; then
+  WEB_RAW="$WEB"
+  WEB=$(abs_dir "$WEB")
+  if [ -z "$WEB" ] || [ ! -f "$WEB/index.html" ] || [ ! -d "$WEB/component" ]; then
+    echo "[lula_admin bootstrap] 不是有效的前端源目录 (需包含 index.html 与 component/): $WEB_RAW (可用 --web DIR 指定, 或 --no-web 跳过)" >&2
+    exit 2
+  fi
+fi
+
+cd "$RT" || {
+  echo "[lula_admin bootstrap] 无法进入 runtime 目录: $RT" >&2
+  exit 2
+}
+
+set -- "$SRC/lualib/admin/cli.lua" init --runtime "$RT" --src "$SRC"
+if [ "$NO_WEB" = 0 ]; then
+  set -- "$@" --web "$WEB"
+else
+  set -- "$@" --no-web
+fi
+if [ "$LINK" = 1 ]; then
+  set -- "$@" --link
+fi
+exec "$EXE" "$@"

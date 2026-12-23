@@ -1,22 +1,22 @@
 -- lula/tests/cli_test.lua — CLI 公共模块回归测试 (args/path/fs/env; 无需 MySQL)
--- 运行: cd <runtime> && ./cli test (Windows: cli.cmd test; 等价: ./lula scripts/admin/cli.lua test)
+-- 运行: cd <runtime> && ./cli test (Windows: cli.cmd test; 等价: ./lula lualib/admin/cli.lua test)
 --       或 cd <runtime> && ./lula tests/cli_test.lua
--- 依赖: runtime/scripts/admin/cli/ 已存在 (init/sync 后); 相对 cwd 的 ./lualib 与 ./scripts/admin
+-- 依赖: runtime/lualib/admin/cli.lua 与 cli/ 已存在 (init/sync 后); 相对 cwd 的 ./lualib
 local searched = { }
 local src_env = os.getenv('LULA_ADMIN_SRC')
 if type(src_env) == 'string' and src_env ~= '' then
-  local root = src_env:gsub('\\', '/') .. '/scripts/admin'
+  local root = src_env:gsub('\\', '/') .. '/lualib'
   searched[#searched + 1] = root .. '/?.lua'
   searched[#searched + 1] = root .. '/?/init.lua'
 end
-searched[#searched + 1] = './scripts/admin/?.lua'
-searched[#searched + 1] = './scripts/admin/?/init.lua'
+searched[#searched + 1] = './lualib/?.lua'
+searched[#searched + 1] = './lualib/?/init.lua'
 package.path = table.concat(searched, ';') .. ';' .. package.path
 
-local Args = require 'cli.args'
-local Path = require 'cli.path'
-local Fs = require 'cli.fs'
-local Env = require 'cli.env'
+local Args = require 'admin.cli.args'
+local Path = require 'admin.cli.path'
+local Fs = require 'admin.cli.fs'
+local Env = require 'admin.cli.env'
 
 local passed, failed = 0, 0
 local function check(cond, msg)
@@ -48,10 +48,12 @@ end
 
 -- ── 1. 模块加载与 args 解析 ─────────────────────────────────────────────
 do
-  for _, name in ipairs({ 'cli.args', 'cli.path', 'cli.fs', 'cli.env', 'cli.sql', 'cli.migrate', 'cli.passwd' }) do
+  for _, name in ipairs({ 'admin.cli', 'admin.cli.args', 'admin.cli.path', 'admin.cli.fs', 'admin.cli.env', 'admin.cli.sql', 'admin.cli.migrate', 'admin.cli.passwd' }) do
     local ok, mod = pcall(require, name)
     check(ok and mod ~= nil, 'require ' .. name .. ': ' .. tostring(mod))
   end
+  local ok_cli, Cli = pcall(require, 'admin.cli')
+  check(ok_cli and type(Cli) == 'table' and type(Cli.main) == 'function', 'require admin.cli exports main')
 
   local spec = {
     { name = 'runtime', type = 'string' },
@@ -92,7 +94,7 @@ do
   local o_ttl = Args.parse({ '--static-ttl', '3600' }, spec_ttl)
   eq(o_ttl['static-ttl'], '3600', 'args: hyphenated option')
 
-  local Run = require 'cli.run'
+  local Run = require 'admin.cli.run'
   eq(Run.parse_static_ttl(nil), nil, 'run: static-ttl nil')
   eq(Run.parse_static_ttl(''), nil, 'run: static-ttl empty')
   eq(Run.parse_static_ttl('3600'), 3600, 'run: static-ttl number')
@@ -112,7 +114,7 @@ do
   eq(origins[2], 'http://localhost:8000', 'run: parse_origins second')
   check(not pcall(Run.parse_origins, 'http://localhost:8000/'), 'run: parse_origins rejects invalid')
 
-  local Sql = require 'cli.sql'
+  local Sql = require 'admin.cli.sql'
   eq(Sql.quote_identifier('lula_admin'), '`lula_admin`', 'sql: quote identifier')
   eq(Sql.quote_identifier('a`b'), '`a``b`', 'sql: quote identifier escapes backtick')
   local sql_text = [[
@@ -255,12 +257,12 @@ do
     -- runtime 骨架
     write_file(Path.join(rt, 'lualib/cccompatible.lua'), '')
     Fs.mkdir_p(Path.join(rt, 'scripts'))
-    write_file(Path.join(rt, 'scripts/admin/cli.lua'), '-- stub')
+    write_file(Path.join(rt, 'lualib/admin/cli.lua'), '-- stub')
     write_file(Path.join(other_rt, 'lualib/cccompatible.lua'), '')
     Fs.mkdir_p(Path.join(other_rt, 'scripts'))
     -- admin 源码
     write_file(Path.join(src, 'lualib/admin/init.lua'), '')
-    write_file(Path.join(src, 'scripts/admin/cli.lua'), '-- stub')
+    write_file(Path.join(src, 'lualib/admin/cli.lua'), '-- stub')
     -- 前端源
     write_file(Path.join(web, 'index.html'), '')
     write_file(Path.join(web, 'component/pear/pear.js'), '')
@@ -271,7 +273,7 @@ do
         platform = (jit and jit.os) or 'Linux',
         cwd = root,
         env = { },
-        cli_dir = Path.join(rt, 'scripts/admin'),
+        cli_dir = Path.join(rt, 'lualib/admin'),
       }
       for k, v in pairs(over or { }) do
         c[k] = v
@@ -290,12 +292,12 @@ do
     check(not pcall(Env.runtime, ctx(), Path.join(root, 'missing')), 'env: missing runtime rejected')
     check(not pcall(Env.runtime, ctx({ cli_dir = root, cwd = empty })), 'env: unresolved runtime rejected')
 
-    eq(Env.source(ctx({ cli_dir = Path.join(src, 'scripts/admin') })), src, 'env: source from cli_dir')
+    eq(Env.source(ctx({ cli_dir = Path.join(src, 'lualib/admin') })), src, 'env: source from cli_dir')
     eq(Env.source(ctx({ env = { LULA_ADMIN_SRC = src } })), src, 'env: source env override')
     check(not pcall(Env.source, ctx(), Path.join(root, 'missing')), 'env: invalid source rejected')
 
-    eq(Env.web(ctx({ cli_dir = Path.join(src, 'scripts/admin'), cwd = src }), nil, src), web, 'env: web from source parent')
-    eq(Env.web(ctx({ cli_dir = Path.join(src, 'scripts/admin'), cwd = src })), web, 'env: web from cli_dir up')
+    eq(Env.web(ctx({ cli_dir = Path.join(src, 'lualib/admin'), cwd = src }), nil, src), web, 'env: web from source parent')
+    eq(Env.web(ctx({ cli_dir = Path.join(src, 'lualib/admin'), cwd = src })), web, 'env: web from cli_dir up')
     eq(Env.web(ctx({ cli_dir = root, cwd = src }), web), web, 'env: web explicit')
     check(not pcall(Env.web, ctx(), Path.join(root, 'missing')), 'env: invalid web rejected')
     check(Env.web(ctx({ cli_dir = rt, cwd = empty })) == nil, 'env: web not found returns nil')
@@ -316,7 +318,7 @@ end
 
 -- ── 5. passwd 离线密码哈希 ──────────────────────────────────────────────
 do
-  local P = require 'cli.passwd'
+  local P = require 'admin.cli.passwd'
   local h1, e1 = P.hash_password('secret')
   check(type(h1) == 'string'
     and h1:find('^pbkdf2%$sha256%$iter=120000%$[0-9a-f]+%$[0-9a-f]+$') ~= nil,
@@ -351,7 +353,7 @@ end
 
 -- ── 6. migrate 迁移规划 ─────────────────────────────────────────────────
 do
-  local Migrate = require 'cli.migrate'
+  local Migrate = require 'admin.cli.migrate'
   eq(Migrate.version_of('0001_add_report.sql'), '0001_add_report', 'migrate: version from filename')
   eq(Migrate.version_of('README.md'), nil, 'migrate: ignore non-sql')
   eq(Migrate.version_of('.hidden.sql'), nil, 'migrate: ignore dot file')
@@ -391,7 +393,7 @@ do
   eq(list[2].version, '0002_second', 'migrate: scan_dir sorted second')
   eq(#Migrate.scan_dir(Path.join(dir, 'missing')), 0, 'migrate: scan_dir missing dir')
 
-  -- set_executable (sync 复制 cli.lua 到 runtime 根后添加执行权限)
+  -- set_executable (sync 复制 cli 包装脚本到 runtime 根后添加执行权限)
   local exec_file = Path.join(dir, 'exec_probe.lua')
   write_file(exec_file, '-- probe')
   check(Fs.set_executable(exec_file) == true, 'fs: set_executable returns true')
@@ -402,7 +404,7 @@ do
   end
   Fs.remove_path(dir)
 
-  local Sql = require 'cli.sql'
+  local Sql = require 'admin.cli.sql'
   check(Sql.is_db_control('USE `x`'), 'migrate: sql.is_db_control USE')
   check(Sql.is_db_control('CREATE DATABASE foo'), 'migrate: sql.is_db_control CREATE DATABASE')
   check(not Sql.is_db_control('CREATE TABLE foo (id INT)'), 'migrate: sql.is_db_control table')

@@ -1,15 +1,15 @@
 # lula_admin
 
-基于 lula 框架的后台管理服务端。后端源码位于 `lula/`（`lualib/admin`、`scripts/admin`），运行时由 lula 骨架 + admin 业务文件 + 前端静态资源组成。完整说明见 [`lula/README.md`](lula/README.md)。
+基于 lula 框架的后台管理服务端。后端源码位于 `lula/`（`lualib/admin` 含 CLI 入口 `cli.lua` 与 `cli/` 子命令），运行时由 lula 骨架 + admin 业务文件 + 前端静态资源组成。完整说明见 [`lula/README.md`](lula/README.md)。
 
 ## 目录结构
 
 ```
 .
+├── bootstrap / bootstrap.cmd       # 首次安装引导脚本 (纯新 lula 骨架 -> runtime; 不装入 runtime)
 ├── lula/                           # 后端源码（唯一源码位置）
 │   ├── cli / cli.cmd               # CLI 包装脚本 (POSIX sh / Windows cmd, 同步到 runtime 根: ./cli 或 cli.cmd)
-│   ├── lualib/admin/               # 业务模块（core / repo / auth / menu / http）
-│   ├── scripts/admin/              # 跨平台 CLI 入口 (cli.lua + cli/) 与兼容启动入口 httpd.lua
+│   ├── lualib/admin/               # 业务模块（core / repo / auth / menu / http）与 CLI 入口 cli.lua + cli/ 子命令
 │   ├── config/admin.example.json   # 运行配置示例
 │   ├── sql/admin.sql               # MySQL 基础表结构（建库/建表，同步到 runtime/sql/）
 │   ├── sql/seed.sql                # 内置种子数据（角色/权限/设置，init.html 初始化管理员时写入）
@@ -29,29 +29,33 @@
 
 ## 快速开始
 
-`<runtime>` 指任意路径的 lula 骨架目录（不要求命名为 `app/`），`<repo>` 指本仓库根目录。lula 宿主默认 `package.path` 相对 cwd，以下命令均在 `<runtime>` 目录内执行：`./cli`（Windows：`cli.cmd`）是同步到 runtime 根的 CLI 包装脚本，转发到 `./lula scripts/admin/cli.lua`；也可直接使用等价写法 `./lula scripts/admin/cli.lua <command>`（Windows：`lula.exe scripts\admin\cli.lua <command>`）。
+`<runtime>` 指任意路径的 lula 骨架目录（不要求命名为 `app/`），`<repo>` 指本仓库根目录。纯新骨架里还没有 `<runtime>/cli`（CLI 需由 admin 源码安装），因此**首次安装用仓库根的 `bootstrap`**；安装完成后，后续命令均在 `<runtime>` 目录内执行：`./cli`（Windows：`cli.cmd`）是同步到 runtime 根的 CLI 包装脚本，转发到 `./lula lualib/admin/cli.lua`；也可直接使用等价写法 `./lula lualib/admin/cli.lua <command>`（Windows：`lula.exe lualib\admin\cli.lua <command>`）。
 
 ```bash
+# 0. 在仓库根引导首次安装：用 runtime 骨架的 lula 宿主执行源码里的 CLI，安装 admin 业务文件、
+#    CLI 包装脚本 cli / cli.cmd、配置示例、SQL 脚本、测试、PM2 配置与前端静态资源
+cd <repo>
+./bootstrap --runtime <runtime>
+
+# 以下步骤在 runtime 目录内执行
 cd <runtime>
 
-# 1. 安装 admin 业务文件、CLI 包装脚本 cli / cli.cmd、配置示例、SQL 脚本、测试、PM2 配置与前端静态资源
-./cli init --runtime . --src <repo>/lula --web <repo>
+# 1. 复制 config/admin.example.json 为 config/admin.json，填写 db 与 init_token
 
-# 2. 复制 config/admin.example.json 为 config/admin.json，填写 db 与 init_token
-
-# 3. 导入数据库基础表结构（只建库/建表，不写种子数据；使用 config/admin.json 的 db 配置）
+# 2. 导入数据库基础表结构（只建库/建表，不写种子数据；使用 config/admin.json 的 db 配置）
 ./cli sql
 
-# 4. 检查并启动
+# 3. 检查并启动
 ./cli doctor
 ./cli run
 ```
 
-Windows 使用 `lula.exe`：
+Windows 使用 `bootstrap.cmd` / `cli.cmd`：
 
 ```bat
+cd /d C:\work\<repo>
+bootstrap.cmd --runtime C:\srv\lula-admin
 cd /d C:\srv\lula-admin
-cli.cmd init --runtime . --src C:\work\<repo>\lula --web C:\work\<repo>
 cli.cmd run
 ```
 
@@ -95,5 +99,5 @@ cd <runtime>
 ## 部署
 
 - **PM2**：PM2 配置随 `init`/`sync`/`link` 同步为 `<runtime>/ecosystem.config.js`，在 `<runtime>` 目录执行 `pm2 start ecosystem.config.js`。默认运行目录为当前位置的 runtime（若从仓库源码目录直接启动则回退仓库下的 `app/`），可用环境变量 `LULA_ADMIN_RUNTIME` 覆盖；`cwd`、运行配置 `config/admin.json`（后端配置解析以进程 cwd 为基准）与日志 `<runtime>/logs/` 均按 runtime 解析。应用名由 `ecosystem.config.js` 的 `name`（或 `LULA_ADMIN_APP_NAME`）指定。
-- **直接启动**：`cd <runtime> && ./cli run`（可选 `--static-ttl <秒>` 设置静态文件 `Expires` 缓存）；兼容入口 `./lula scripts/admin/httpd.lua`。
+- **直接启动**：`cd <runtime> && ./cli run`（可选 `--static-ttl <秒>` 设置静态文件 `Expires` 缓存）；也可直接调用 `./lula lualib/admin/cli.lua run`。
 - **发布前 JS 压缩（可选）**：先执行 `cli web`，再在 `tools/` 下运行 `npm ci && node minify-web.mjs --src <runtime>/web`，详见 [`tools/README.md`](tools/README.md)。

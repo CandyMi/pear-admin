@@ -1,23 +1,23 @@
--- lula/scripts/admin/cli/sync.lua — 子命令: 同步 admin 业务源码到 runtime
+-- lula/lualib/admin/cli/sync.lua — 子命令: 同步 admin 业务源码到 runtime
 --
--- 白名单: cli / cli.cmd (runtime 根包装脚本, POSIX 保留可执行权限)、lualib/admin、scripts/admin (整体替换)、
+-- 白名单: cli / cli.cmd (runtime 根包装脚本, POSIX 保留可执行权限)、lualib/admin (含 CLI 入口与 cli/ 子命令)、
 --         config/admin.example.json、sql/admin.sql、sql/seed.sql、sql/migrations、ecosystem.config.js、tests/*.lua。
 -- 不触碰 runtime 的 config/admin.json 与 web/。
 
-local Path = require "cli.path"
-local Fs = require "cli.fs"
-local Env = require "cli.env"
+local Path = require "admin.cli.path"
+local Fs = require "admin.cli.fs"
+local Env = require "admin.cli.env"
 
 local M = {
-  summary = "同步 admin 业务源码到 runtime (lualib/admin、scripts/admin、cli/cli.cmd 包装脚本、配置示例、SQL 脚本(admin/seed)与迁移、PM2 配置、回归测试)",
+  summary = "同步 admin 业务源码到 runtime (lualib/admin 含 CLI 入口、cli/cli.cmd 包装脚本、配置示例、SQL 脚本(admin/seed)与迁移、PM2 配置、回归测试)",
   usage = "sync [--src DIR] [--runtime DIR]",
   options = {
-    { name = "src", type = "string", value = "DIR", desc = "admin 源码根 (含 lualib/admin/init.lua 与 scripts/admin)" },
+    { name = "src", type = "string", value = "DIR", desc = "admin 源码根 (含 lualib/admin/init.lua 与 lualib/admin/cli.lua)" },
     { name = "runtime", type = "string", value = "DIR", desc = "运行目录 (lula 骨架, 含 lualib/cccompatible.lua)" },
   },
 }
 
-local SYNC_DIRS = { "lualib/admin", "scripts/admin" }
+local SYNC_DIRS = { "lualib/admin" }
 local SYNC_FILES = {
   { path = "cli", required = true, exec = true },
   { path = "cli.cmd", required = true },

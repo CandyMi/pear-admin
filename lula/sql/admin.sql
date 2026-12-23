@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS `lula_admin_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='后台系统元数据';
 
 -- ----------------------------------------------------------------------------
--- 数据库迁移记录 (./cli migrate 维护; 与 lula/scripts/admin/cli/migrate.lua 中 DDL 保持一致)
+-- 数据库迁移记录 (./cli migrate 维护; 与 lula/lualib/admin/cli/migrate.lua 中 DDL 保持一致)
 --   version = 迁移脚本文件名去掉 .sql, 按字典序升序执行;
 --   checksum = 脚本内容 sha256 hex, 用于检测已执行脚本是否被修改 (drift).
 -- ----------------------------------------------------------------------------

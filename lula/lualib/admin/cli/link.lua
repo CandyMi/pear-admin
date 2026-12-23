@@ -1,12 +1,12 @@
--- lula/scripts/admin/cli/link.lua — 子命令: 开发期在 runtime 下创建 admin 源码符号链接 (仅 POSIX)
+-- lula/lualib/admin/cli/link.lua — 子命令: 开发期在 runtime 下创建 admin 源码符号链接 (仅 POSIX)
 --
--- 创建 runtime/lualib/admin -> <src>/lualib/admin 与 runtime/scripts/admin -> <src>/scripts/admin。
+-- 创建 runtime/lualib/admin -> <src>/lualib/admin。
 -- 目标已存在且不是链接时拒绝; Windows 不支持符号链接开发链接, 请使用 sync。
 
-local Path = require "cli.path"
-local Fs = require "cli.fs"
-local Env = require "cli.env"
-local Sync = require "cli.sync"
+local Path = require "admin.cli.path"
+local Fs = require "admin.cli.fs"
+local Env = require "admin.cli.env"
+local Sync = require "admin.cli.sync"
 
 local M = {
   summary = "开发期在 runtime 下创建 admin 源码符号链接 (仅 POSIX; Windows 请用 sync)",
@@ -17,7 +17,7 @@ local M = {
   },
 }
 
-local LINK_DIRS = { "lualib/admin", "scripts/admin" }
+local LINK_DIRS = { "lualib/admin" }
 
 ---comment 创建 admin 源码链接 (供 link 与 init --link 复用)
 ---@param ctx table

@@ -1,12 +1,12 @@
--- lula/scripts/admin/cli/test.lua — 子命令: 运行 admin 回归测试 (无 MySQL)
+-- lula/lualib/admin/cli/test.lua — 子命令: 运行 admin 回归测试 (无 MySQL)
 --
 -- 同进程加载 tests/cli_test.lua 与 tests/admin_test.lua; 测试脚本通过返回 (passed, failed)
 -- 支持嵌入, 直接由 lula 运行时仍保持 os.exit 退出码。
 -- 约束: 须在目标 runtime 目录内执行 (测试脚本依赖 ./lualib 相对 cwd 的 package.path)。
 
-local Path = require "cli.path"
-local Fs = require "cli.fs"
-local Env = require "cli.env"
+local Path = require "admin.cli.path"
+local Fs = require "admin.cli.fs"
+local Env = require "admin.cli.env"
 
 local M = {
   summary = "运行 admin 回归测试 (默认 tests/cli_test.lua 与 tests/admin_test.lua; 无需 MySQL)",

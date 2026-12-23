@@ -1,11 +1,11 @@
--- lula/scripts/admin/cli/fs.lua — 跨平台文件系统操作 (基于框架 ccfs, 供 CLI 子命令共用)
+-- lula/lualib/admin/cli/fs.lua — 跨平台文件系统操作 (基于框架 ccfs, 供 CLI 子命令共用)
 --
 -- lula 的 lfs.attributes 对符号链接返回 mode='link' (不跟随), 因此删除/判断链接时不会误入目标目录。
 -- ccfs.dir 在本框架实现中直接返回目录项数组; 路径统一使用 cli.path 规范化形式 ('/')。
--- 用法: local Fs = require "cli.fs"; Fs.replace_dir(src, dst, stats)
+-- 用法: local Fs = require "admin.cli.fs"; Fs.replace_dir(src, dst, stats)
 
 local ccfs = require "ccfs"
-local Path = require "cli.path"
+local Path = require "admin.cli.path"
 
 local Fs = { }
 

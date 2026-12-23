@@ -1,15 +1,15 @@
--- lula/scripts/admin/cli/env.lua — runtime / 源码 / 前端目录定位 (不写死目录名与当前位置)
+-- lula/lualib/admin/cli/env.lua — runtime / 源码 / 前端目录定位 (不写死目录名与当前位置)
 --
 -- 解析优先级: 显式参数 > 环境变量 > 从 CLI 脚本位置/CWD 向上按标志文件探测。
 -- 环境变量兼容旧名: LULA_ADMIN_APP_DIR (作为 runtime 兜底), LULA_ADMIN_SRC, LULA_ADMIN_WEB_SRC/DST。
 -- 标志文件:
 --   runtime 骨架: lualib/cccompatible.lua + scripts/
---   admin 源码:   lualib/admin/init.lua + scripts/admin/
+--   admin 源码:   lualib/admin/init.lua + lualib/admin/cli.lua
 --   前端源:       index.html + component/
--- 用法: local Env = require "cli.env"; local runtime = Env.runtime(ctx, opts.runtime)
+-- 用法: local Env = require "admin.cli.env"; local runtime = Env.runtime(ctx, opts.runtime)
 
-local Path = require "cli.path"
-local Fs = require "cli.fs"
+local Path = require "admin.cli.path"
+local Fs = require "admin.cli.fs"
 
 local Env = { }
 
@@ -40,7 +40,7 @@ end
 ---@return boolean
 function Env.is_admin_source(dir)
   return Fs.is_file(Path.join(dir, "lualib/admin/init.lua"))
-    and Fs.is_dir(Path.join(dir, "scripts/admin"))
+    and Fs.is_file(Path.join(dir, "lualib/admin/cli.lua"))
 end
 
 ---comment 是否为前端静态资源源目录
@@ -114,7 +114,7 @@ function Env.runtime(ctx, raw)
       error("runtime 目录不存在: " .. dir, 0)
     end
   else
-    -- 1) CLI 自身所在骨架 (runtime/scripts/admin/cli.lua)
+    -- 1) CLI 自身所在骨架 (runtime/lualib/admin/cli.lua)
     dir = Env.find_up(ctx.cli_dir, Env.is_runtime_skeleton)
     -- 2) 当前目录向上查找已部署 admin 的骨架 (避免误把 lula 构建仓库当 runtime)
     if not dir then
@@ -142,7 +142,7 @@ function Env.source(ctx, raw)
   if explicit then
     local dir = Path.abs(explicit, ctx.cwd)
     if not Env.is_admin_source(dir) then
-      error("不是有效的 admin 源码目录 (需包含 lualib/admin/init.lua 与 scripts/admin/): " .. dir, 0)
+      error("不是有效的 admin 源码目录 (需包含 lualib/admin/init.lua 与 lualib/admin/cli.lua): " .. dir, 0)
     end
     return dir
   end

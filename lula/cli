@@ -1,5 +1,5 @@
 #!/bin/sh
-# lula/cli — lula_admin CLI 包装脚本 (POSIX): 等价 ./lula scripts/admin/cli.lua, 简化命令输入
+# lula/cli — lula_admin CLI 包装脚本 (POSIX): 等价 ./lula lualib/admin/cli.lua, 简化命令输入
 # 同步到 runtime 根 <runtime>/cli (保留可执行权限); 用法: ./cli <command> [options]
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec "$HERE/lula" "$HERE/scripts/admin/cli.lua" "$@"
+exec "$HERE/lula" "$HERE/lualib/admin/cli.lua" "$@"

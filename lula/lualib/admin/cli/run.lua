@@ -1,18 +1,18 @@
--- lula/scripts/admin/cli/run.lua — 子命令: 启动 lula_admin HTTP 服务
+-- lula/lualib/admin/cli/run.lua — 子命令: 启动 lula_admin HTTP 服务
 --
--- 等价于原 scripts/admin/httpd.lua 的启动流程:
+-- 启动流程:
 --   加载配置 -> 连接 DB (建连即 SET time_zone='+00:00') -> 创建 httpd -> 注册路由 (优先于静态)
 --   -> enable_static(web_root [, static-ttl]) -> 开启访问日志 -> listen -> run。
 -- 可选参数 --timing / --timing-origin 覆盖配置中的 http.timing / http.timing_origins
 -- (由 App:register 调用 server:enable_timing, 路由层向 handler 传入 Timing 上下文)。
 -- 约束: 必须在目标 runtime 目录内执行 (宿主 package.path 相对 cwd; config 默认路径与 web_root 也相对 cwd)。
 
-local Path = require "cli.path"
-local Fs = require "cli.fs"
-local Env = require "cli.env"
+local Path = require "admin.cli.path"
+local Fs = require "admin.cli.fs"
+local Env = require "admin.cli.env"
 
 local M = {
-  summary = "启动 lula_admin HTTP 服务 (等价于原 scripts/admin/httpd.lua)",
+  summary = "启动 lula_admin HTTP 服务",
   usage = "run [--runtime DIR] [--static-ttl SECONDS] [--timing] [--timing-origin ORIGIN]",
   options = {
     { name = "runtime", type = "string", value = "DIR", desc = "运行目录 (须与当前 lula 骨架一致; 须在 runtime 目录内执行)" },

@@ -1,4 +1,4 @@
--- lula/scripts/admin/cli/migrate.lua — 子命令: 应用数据库增量迁移 (sql/migrations/*.sql)
+-- lula/lualib/admin/cli/migrate.lua — 子命令: 应用数据库增量迁移 (sql/migrations/*.sql)
 --
 -- 文件约定: <runtime>/sql/migrations/<版本>_<描述>.sql (版本 = 文件名去掉 .sql, 按字典序升序执行)
 -- 执行记录: lula_admin_migration (version 主键 + 脚本内容 sha256 checksum + applied_at/applied_by)
@@ -6,12 +6,12 @@
 --   - 脚本按分号拆分为多条语句顺序执行, 任一语句失败即停止且不写迁移记录
 --   - 脚本禁止包含 CREATE DATABASE / USE (统一使用 config/admin.json 的 db.database)
 -- 约束: 与 sql 一致, 必须在目标 runtime 目录内执行 (依赖 cwd 下的 lualib 与 config/admin.json)
--- 用法: <runtime>/cli migrate [--runtime DIR] [--dir DIR] [--status] [--dry-run] (等价: ./lula scripts/admin/cli.lua migrate ...)
+-- 用法: <runtime>/cli migrate [--runtime DIR] [--dir DIR] [--status] [--dry-run] (等价: ./lula lualib/admin/cli.lua migrate ...)
 
-local Path = require "cli.path"
-local Fs = require "cli.fs"
-local Env = require "cli.env"
-local Sql = require "cli.sql"
+local Path = require "admin.cli.path"
+local Fs = require "admin.cli.fs"
+local Env = require "admin.cli.env"
+local Sql = require "admin.cli.sql"
 
 local M = {
   summary = "应用数据库增量迁移 (sql/migrations/*.sql, 记录到 lula_admin_migration)",

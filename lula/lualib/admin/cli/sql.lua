@@ -1,4 +1,4 @@
--- lula/scripts/admin/cli/sql.lua — 子命令: 导入 admin.sql 建库与基础表结构 (不含种子数据)
+-- lula/lualib/admin/cli/sql.lua — 子命令: 导入 admin.sql 建库与基础表结构 (不含种子数据)
 --
 -- 使用 lula 自带的 MySQL 客户端 (database.mysql), 无需系统安装 mysql 客户端:
 --   读取 runtime/config/admin.json 的 db 配置 -> 创建配置指定的数据库 ->
@@ -10,11 +10,11 @@
 --   - 跳过 CREATE DATABASE / USE 语句, 数据库名统一使用配置的 db.database
 --   - SQL 文件需具备建表/写入权限; 重复执行为幂等 (admin.sql 使用 IF NOT EXISTS / ON DUPLICATE KEY)
 -- 约束: 与 run 一致, 必须在目标 runtime 目录内执行 (依赖 cwd 下的 lualib 与 config/admin.json)。
--- 用法: <runtime>/cli sql [--file FILE] [--runtime DIR] (等价: ./lula scripts/admin/cli.lua sql ...)
+-- 用法: <runtime>/cli sql [--file FILE] [--runtime DIR] (等价: ./lula lualib/admin/cli.lua sql ...)
 
-local Path = require "cli.path"
-local Fs = require "cli.fs"
-local Env = require "cli.env"
+local Path = require "admin.cli.path"
+local Fs = require "admin.cli.fs"
+local Env = require "admin.cli.env"
 
 local M = {
   summary = "导入 admin.sql 建库与基础表结构 (不含种子数据; 种子在 init.html 初始化时写入 sql/seed.sql)",

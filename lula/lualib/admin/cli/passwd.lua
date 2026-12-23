@@ -1,10 +1,10 @@
--- lula/scripts/admin/cli/passwd.lua — 子命令: 离线生成用户密码哈希
+-- lula/lualib/admin/cli/passwd.lua — 子命令: 离线生成用户密码哈希
 --
 -- 不连接数据库, 仅按当前 admin.auth.password 的算法配置 (PBKDF2-HMAC-SHA256, 固定 iter)
 -- 对输入字符串生成可写入 lula_admin_user.password_hash 的哈希串:
 --   pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>
 -- 输出: stdout 仅打印一行哈希串 (便于脚本捕获), 由开发者自行写入数据库或用后台重置密码。
--- 用法: <runtime>/cli passwd <明文>   (等价: ./lula scripts/admin/cli.lua passwd <明文>)
+-- 用法: <runtime>/cli passwd <明文>   (等价: ./lula lualib/admin/cli.lua passwd <明文>)
 --       或: printf '%s' '<明文>' | <runtime>/cli passwd
 -- 提示: 明文直接作为命令行参数会进入 shell 历史与进程列表, 敏感场景建议用管道从 stdin 传入。
 -- 约束: 需在含 lualib 的 runtime 目录内执行 (依赖 cwd 下的 lualib 与 admin 源码)。
