@@ -674,7 +674,7 @@ layui.use(['echarts'], function () {
 | | `POST /api/admin/settings/danger/cleanup`（清理过期会话与登录 Challenge） | `system:setting:danger:cleanup` |
 | | `POST /api/admin/settings/danger/clear-logs`（清理 N 天前登录日志，`days` 7-3650，默认 90；传 `all: 1/true` 时删除全部登录日志） | `system:setting:danger:log` |
 
-**危险操作**：除权限码外服务端强制校验 `is_super === true`；前端执行时先确认操作选项，再弹出再次确认提示，确认后才提交请求（请求体不需要 `confirm`/`password` 字段，保留天数等参数仍按需传递）；全部危险操作与设置修改写入 `lula_admin_operation_log` 操作审计日志。
+**危险操作**：除权限码外服务端强制校验 `is_super === true`；前端默认先确认操作选项，再弹出再次确认提示，确认后才提交请求；其中「清理过期会话与登录 Challenge」无附加选项，只需确认一次（请求体不需要 `confirm`/`password` 字段，保留天数等参数仍按需传递）；全部危险操作与设置修改写入 `lula_admin_operation_log` 操作审计日志。
 
 **系统设置边界**：`lula_admin_setting` 仅保存白名单运行时业务参数（站点名称：显示在后台顶栏/侧栏 logo 标题、浏览器标签与登录/初始化页顶部；站点公告：显示在所有登录用户首页顶部（管理员仪表盘与普通用户首页）；默认分页大小：用户/日志列表未显式传 `limit` 时作为默认 limit，前端列表初始分页大小同样读取该设置）；数据库连接、端口、CORS、`session_ttl`、`init_token` 等启动配置仍由 `config/admin.json` 或环境变量管理；`config/pear.config.yml` 界面配置不纳入数据库设置（站点名称优先于 `logo.title`，接口不可用时回退静态配置）。
 

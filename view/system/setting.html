@@ -149,12 +149,26 @@
 			return Math.min(maxWidth, Math.max(280, viewport - 24)) + 'px';
 		}
 
-		// 危险操作两段确认: 第一步确认并填写选项, 弹出再次确认提示后提交
+		// 危险操作确认: 默认两段确认 (第一步确认并填写选项, 弹出再次确认提示后提交);
+		// opt.singleConfirm === true 时只确认一次 (无附加选项的清理操作)
 		function openDangerConfirm(opt) {
 			var html = '<div class="pear-danger-dialog layui-form">' +
 				'<div class="pear-danger-dialog-desc">' + util.escape(opt.desc || '') + '</div>' +
 				(opt.extraHtml || '') +
 				'</div>';
+
+			function submit(index, payload) {
+				auth.post(opt.url, payload).then(function (data) {
+					layer.close(index);
+					if (opt.onSuccess) {
+						opt.onSuccess(data || {});
+					}
+				}).catch(function (err) {
+					if (err && err.code !== 401) {
+						popup.failure(err.msg || '操作失败');
+					}
+				});
+			}
 
 			layer.open({
 				type: 1,
@@ -176,6 +190,10 @@
 					if (payload === null) {
 						return;
 					}
+					if (opt.singleConfirm) {
+						submit(index, payload);
+						return;
+					}
 					var confirmText = typeof opt.confirmText === 'function'
 						? opt.confirmText(payload)
 						: (opt.confirmText || ('确定要执行「' + (opt.title || '危险操作') + '」吗？'));
@@ -193,16 +211,7 @@
 						},
 						yes: function (confirmIndex) {
 							layer.close(confirmIndex);
-							auth.post(opt.url, payload).then(function (data) {
-								layer.close(index);
-								if (opt.onSuccess) {
-									opt.onSuccess(data || {});
-								}
-							}).catch(function (err) {
-								if (err && err.code !== 401) {
-									popup.failure(err.msg || '操作失败');
-								}
-							});
+							submit(index, payload);
 						}
 					});
 				}
@@ -272,16 +281,16 @@
 			});
 		});
 
-		// 危险操作: 清理过期会话与 Challenge
+		// 危险操作: 清理过期会话与 Challenge (无附加选项, 只需确认一次)
 		$page.on('click', '#dangerCleanupBtn', function () {
 			openDangerConfirm({
 				title: '清理过期会话与登录 Challenge',
 				desc: '将删除已过期/已撤销的登录会话与已过期的登录 Challenge，不影响有效登录状态。',
 				url: '/settings/danger/cleanup',
+				singleConfirm: true,
 				buildPayload: function () {
 					return {};
 				},
-				confirmText: '确定要清理已过期的会话与登录 Challenge 吗？该操作不会影响有效登录状态。',
 				onSuccess: function (data) {
 					popup.success('已清理会话 ' + (data.sessions || 0) + ' 条、Challenge ' + (data.challenges || 0) + ' 条');
 				}
