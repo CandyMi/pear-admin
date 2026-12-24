@@ -24,7 +24,7 @@ lula/
 │   │   ├── fs.lua                     # 目录复制/删除/链接等 (基于框架 ccfs)
 │   │   ├── env.lua                    # runtime / 源码 / 前端目录定位 (不写死目录名)
 │   │   ├── init.lua / sync.lua / link.lua / web.lua / sql.lua / migrate.lua / passwd.lua / test.lua / run.lua / doctor.lua
-│   ├── core/                          # logger / result / crypto / text / constants / validate / audit
+│   ├── core/                          # logger / result / crypto / text / constants / validate / audit / paging
 │   ├── repo/                          # meta / user / auth / rbac / log / setting（SQL 数据访问）
 │   ├── auth/                          # password / session / bootstrap / service / captcha（登录图形验证码）
 │   ├── service/                       # profile / user / role / permission / log / dashboard / setting（业务用例）
@@ -197,4 +197,4 @@ cd <runtime>
 - 首次执行 `migrate` 会自动创建 `lula_admin_migration` 表（无需先改库）；执行记录包含 `version`（脚本文件名去 `.sql`）、`checksum`（脚本 sha256）、`applied_at`、`applied_by`。
 - 已执行脚本内容被改动（checksum 不一致）会报 `drift` 并停止；修正请新增迁移脚本。单个脚本执行失败不会写入记录，且 MySQL DDL 无法回滚，脚本需尽量幂等。
 - 新环境：`sql` 建表 → `/init.html` 初始化（写入种子数据）→ 按需 `migrate`；已有环境：同步后直接 `migrate`。
-- 菜单/权限与接口权限码需与后端 `require_perm` 保持一致；超管无需绑定新权限，普通角色按 `role.code` + `permission.code` 授权（也可在后台「权限管理 / 角色管理」临时维护，但多环境一致性以迁移脚本为准）。
+- 菜单/权限与接口权限码需与后端 `require_perm` 保持一致；超管无需绑定新权限，普通角色按 `role.code` + `permission.code` 授权（`role.code` 仅作稳定标识供 SQL 查找/迁移/审计使用，不参与权限判断；也可在后台「权限管理 / 角色管理」临时维护，但多环境一致性以迁移脚本为准）。

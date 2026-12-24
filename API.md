@@ -57,19 +57,21 @@ layui.use(['admin', 'popup'], function () {
 | `loginInit()` | — | `GET /login-init` → `{ nonce, captcha_enabled, captcha?, captcha_length? }`（开启图形验证码时 `captcha` 为 `data:image/png;base64,...`），同时下发一次性登录绑定 Cookie |
 | `login(payload)` | `{ username, password, nonce, captcha? }` | `POST /login`，成功后后端下发 HttpOnly 会话 Cookie；开启图形验证码时需传 `captcha` |
 | `logout()` | — | `POST /logout`，注销当前会话（失败也由调用方自行清理并跳转） |
+| `bootstrap()` | — | `GET /bootstrap` → `{ user, menus, site }` 首页初始化聚合数据（一次请求/一次认证；成功后同步缓存当前用户，供 `hasPerm` 使用） |
 | `me()` | — | `GET /me` → `{ user: { id, username, nickname, avatar, email, roles, permissions, is_super } }` |
 | `menu()` | — | `GET /menu` → 当前用户 RBAC 可见菜单数组（首项固定为内置首页节点 `id=home`；具备 `dashboard:view` 的管理员指向 `view/dashboard/index.html`，其他用户指向 `view/dashboard/home.html`） |
-| `siteInfo()` | — | `GET /site` → `{ site_name, announcement }`，需登录，所有已登录用户可读（站点名称与站点公告） |
+| `siteInfo()` | — | `GET /site` → `{ site_name, announcement, page_size }`，需登录，所有已登录用户可读（站点名称、站点公告与默认分页大小；首页视图优先读 `currentSite()` 缓存避免重复请求） |
 | `publicSiteInfo()` | — | `GET /site/public` → `{ site_name }`，无需登录（登录/初始化页显示站点名称） |
 
 ### 其他
 
 | 方法 | 说明 |
 | --- | --- |
-| `currentUser()` | 返回已缓存的当前用户信息（调用 `me()` 成功后可用；未加载时为 `null`） |
+| `currentUser()` | 返回已缓存的当前用户信息（调用 `me()` 或 `bootstrap()` 成功后可用；未加载时为 `null`） |
+| `currentSite()` | 返回已缓存的站点信息（调用 `bootstrap()` 成功后可用；未加载时为 `null`） |
 | `hasPerm(code)` | 是否具备指定权限码；超管恒为 `true`；依赖 `me()` 缓存 |
 | `hasAnyPerm(codes)` | 是否具备任一权限码 |
-| `clearCurrentUser()` | 清除缓存的当前用户信息 |
+| `clearCurrentUser()` | 清除缓存的当前用户信息与站点信息 |
 | `setApiBase(base)` | 设置后端接口基础前缀；空/缺省恢复 `/api/admin`，自动去除末尾斜杠，返回生效值 |
 | `getApiBase()` | 返回当前后端接口基础前缀 |
 | `resolveRedirect(raw?)` | 解析登录后跳转地址，仅允许同源相对路径（禁止 `//`、`/\`、`login.html`/`init.html`） |
@@ -147,13 +149,13 @@ admin.logout(function () {
 ### 配置对象主要字段（`pear.config.yml` / `.json`）
 
 - `logo`: `{ title, image }`
-- `menu`: `{ data, method, accordion, collapse, control, controlWidth, select, async }`（`data` 默认留空，`index.html` 通过 `auth.menu()` 读取 `/api/admin/menu` 按角色返回的菜单后注入；`async: false`）
+- `menu`: `{ data, method, accordion, collapse, control, controlWidth, select, async }`（`data` 默认留空，`index.html` 通过 `auth.bootstrap()` 一次获取当前用户、菜单与站点信息后注入，`async: false`；菜单数据来自 `/api/admin/bootstrap`，等价于原来的 `/api/admin/menu`）
 - `tab`: `{ enable, keepState, session, preload, max, index: { id, href, title } }`
 - `theme`: `{ defaultColor, defaultMenu, defaultHeader, allowCustom, banner, dark }`（`defaultMenu` 支持 `dark-theme`/`light-theme`/`primary-theme`/`navy-theme`；`defaultHeader` 支持 `light-theme`/`dark-theme`/`auto-theme`/`side-theme`；夜间模式开启时暗色优先，菜单/顶栏统一暗色并使用白色文字/图标，`auto-theme` 品牌色顶栏保留；关闭夜间模式时菜单风格与顶栏风格按各自选择独立生效）
 - 主题/布局设置按登录用户隔离保存在浏览器 `localStorage`（键为 `lula-admin:theme:u<用户ID>:<key>`，例如 `theme-color`、`theme-menu`、`theme-header`、`theme-banner`、`dark`、`muilt-tab`、`control`、`footer`、`auto-head`、`theme-color-color`、`theme-color-second`）；注销后切换账号各自读取自己的设置，首次登录无记录时使用本配置默认值。旧的全局主题键不再读取
 - `colors`: `[{ id, name?, color, second }]`（`name` 为可选颜色名称，用于色块提示；`second` 为浅色底色）
 - 主题色对比度衍生变量：`changeTheme()` 会按当前主题色计算并写入 `--global-primary-contrast`（主色背景上的文字色，白或 `#1f1f1f`）、`--global-primary-text`（浅色背景上的主色文字，必要时自动加深到 4.5:1 对比度）、`--global-primary-light`（深色背景上的主色文字，必要时自动提亮到 4.5:1 对比度）、`--global-primary-tint` / `--global-primary-hover`（品牌色背景上的选中/悬停叠加色，按文字深浅自动选加深或提亮，保证对比度不下降），按钮、开关、分页、日期、菜单选中态、品牌色菜单/顶栏等文字均使用这些变量。
-- `other`: `{ keepLoad, autoHead, footer }`
+- `other`: `{ keepLoad, autoHead, footer }`（`keepLoad` 为加载层最短展示时长毫秒数，默认 `0` 表示数据渲染完成立即隐藏）
 - `header`: `{ message }`
 
 ---
@@ -664,7 +666,8 @@ layui.use(['echarts'], function () {
 | 个人资料 | `POST /api/admin/me/update`（昵称/邮箱/头像） | `profile:update` |
 | | `POST /api/admin/me/password`（原密码 + 新密码，保留当前会话吊销其他会话） | `profile:password` |
 | 站点信息 | `GET /api/admin/site/public`（无需登录，仅返回站点名称，供登录/初始化页显示） | 无需权限 |
-| | `GET /api/admin/site`（需登录，返回 `{ site_name, announcement }`，所有已登录用户可读） | 登录即可，无需权限码 |
+| | `GET /api/admin/site`（需登录，返回 `{ site_name, announcement, page_size }`，所有已登录用户可读） | 登录即可，无需权限码 |
+| 首页初始化 | `GET /api/admin/bootstrap`（需登录，一次认证聚合返回 `{ user, menus, site }`，`site` 含 `site_name/announcement/page_size`；首页首屏使用，保留 `/me`、`/menu`、`/site` 独立接口） | 登录即可，无需权限码 |
 | 仪表盘 | `GET /api/admin/dashboard/stats`（用户/角色数、今日登录、近 7 日趋势、最近登录；保留兼容字段 `site_name`/`announcement`，前端统一使用 `/api/admin/site`） | `dashboard:view` |
 | 系统设置 | `GET /api/admin/settings`、`POST /api/admin/settings/update`（白名单键 `site_name`/`site_announcement`/`page_size`） | `system:setting:view` / `system:setting:update` |
 | 危险操作 | `POST /api/admin/settings/danger/revoke-sessions`（强制全部下线，`keep_current` 可选） | `system:setting:danger:logout` |
@@ -673,9 +676,9 @@ layui.use(['echarts'], function () {
 
 **危险操作**：除权限码外服务端强制校验 `is_super === true`；前端执行时先确认操作选项，再弹出再次确认提示，确认后才提交请求（请求体不需要 `confirm`/`password` 字段，保留天数等参数仍按需传递）；全部危险操作与设置修改写入 `lula_admin_operation_log` 操作审计日志。
 
-**系统设置边界**：`lula_admin_setting` 仅保存白名单运行时业务参数（站点名称：显示在后台顶栏/侧栏 logo 标题、浏览器标签与登录/初始化页顶部；站点公告：显示在所有登录用户首页顶部（管理员仪表盘与普通用户首页）；默认分页大小）；数据库连接、端口、CORS、`session_ttl`、`init_token` 等启动配置仍由 `config/admin.json` 或环境变量管理；`config/pear.config.yml` 界面配置不纳入数据库设置（站点名称优先于 `logo.title`，接口不可用时回退静态配置）。
+**系统设置边界**：`lula_admin_setting` 仅保存白名单运行时业务参数（站点名称：显示在后台顶栏/侧栏 logo 标题、浏览器标签与登录/初始化页顶部；站点公告：显示在所有登录用户首页顶部（管理员仪表盘与普通用户首页）；默认分页大小：用户/日志列表未显式传 `limit` 时作为默认 limit，前端列表初始分页大小同样读取该设置）；数据库连接、端口、CORS、`session_ttl`、`init_token` 等启动配置仍由 `config/admin.json` 或环境变量管理；`config/pear.config.yml` 界面配置不纳入数据库设置（站点名称优先于 `logo.title`，接口不可用时回退静态配置）。
 
-**数据库**：`lula/sql/admin.sql` 负责建库与基础表结构（含 `lula_admin_operation_log`、`lula_admin_setting` 等表，**不写入种子数据**）；内置角色/菜单权限/角色授权/系统设置种子定义在 `lula/sql/seed.sql`，由 `init.html` 完成管理员初始化（`POST /api/admin/init`）时在事务内执行并绑定超级管理员；已上线库的增量变更（新表/字段/菜单/权限/角色授权）放在 `lula/sql/migrations/<版本>_<描述>.sql`，用 `./cli migrate` 执行并记录到 `lula_admin_migration`（只增不改、按 `code` 幂等 Upsert，规范见 `lula/sql/migrations/README.md`）。
+**数据库**：`lula/sql/admin.sql` 负责建库与基础表结构（含 `lula_admin_operation_log`、`lula_admin_setting` 等表，**不写入种子数据**）；内置角色/菜单权限/角色授权/系统设置种子定义在 `lula/sql/seed.sql`，由 `init.html` 完成管理员初始化（`POST /api/admin/init`）时在事务内执行并绑定超级管理员；已上线库的增量变更（新表/字段/菜单/权限/角色授权）放在 `lula/sql/migrations/<版本>_<描述>.sql`，用 `./cli migrate` 执行并记录到 `lula_admin_migration`（只增不改、按 `code` 幂等 Upsert，规范见 `lula/sql/migrations/README.md`）。角色 `code` 为稳定标识（如 `admin` / `operator`，创建后不可修改），仅用于 SQL 查找、迁移定位与审计展示，不参与权限判断。
 
 **菜单数据**：不再维护静态 `admin/data/menu.json`；菜单由 `GET /api/admin/menu` 按当前用户角色权限返回，首项固定为内置首页节点（`id=home`：具备 `dashboard:view` 的管理员指向 `view/dashboard/index.html`，其他用户指向 `view/dashboard/home.html`）；`admin/data/menu.json` 旧路径由服务端返回 403（防止未登录读取全量菜单）。`menu:home` 为内置必选权限：创建角色时自动绑定、分配角色权限时不可取消，权限管理页也不可编辑/删除。新增/调整业务菜单请在权限管理中维护，或写入 `lula/sql/seed.sql`（初始种子，仅初始化时执行）/ `lula/sql/migrations/`（增量）。
 

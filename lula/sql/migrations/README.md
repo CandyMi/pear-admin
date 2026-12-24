@@ -107,6 +107,7 @@ ON DUPLICATE KEY UPDATE
 
 - 超级管理员（`is_super=1`）：接口校验直接放行、菜单按权限行实时加载，**新权限无需绑定即可见可用**（种子仍会为超管补全绑定供后台展示）。
 - 普通角色：必须按 `role.code` + `permission.code` 显式授权；同样不要写死 id：
+- `role.code` 是角色稳定标识（创建后不可修改，如 `admin` / `operator`），仅用于 SQL 查找关联、迁移定位与审计展示，不参与权限判断（权限判断只看 `is_super` 与 `permission.code`）：
 
 ```sql
 INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`)
