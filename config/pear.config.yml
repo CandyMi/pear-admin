@@ -103,8 +103,8 @@ colors:
   second: "#f3f4f6"
 ## 其他配置
 other: 
-  ## 主页动画时长
-  keepLoad: "1200"
+  ## 加载层最短展示时长 (毫秒), 0 = 渲染完成立即隐藏
+  keepLoad: "0"
   ## 布局顶部主题
   autoHead: false
   ## 页脚

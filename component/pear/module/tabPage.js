@@ -63,6 +63,8 @@ layui.define(['jquery', 'element', 'dropdown'], function (exports) {
 			position: "relative"
 		});
 
+		loadTabContents(option);
+
 		closeEvent(option);
 
 		option.success(sessionStorage.getItem(option.elem + "-pear-tab-page-data-current"));
@@ -281,99 +283,56 @@ layui.define(['jquery', 'element', 'dropdown'], function (exports) {
 					 <span class="${opt.close ? 'able-close' : 'disable-close'} title">${opt.title}</span>
 					 <i class="layui-icon layui-unselect layui-tab-close">ဆ</i>`;
 
-		if ($(".layui-tab[lay-filter='" + this.option.elem + "'] .layui-tab-title li[lay-id]").length <=
-			0) {
+		var elem = this.option.elem;
+		var tabItems = $(".layui-tab[lay-filter='" + elem + "'] .layui-tab-title li[lay-id]");
+		var isData = tabItems.filter(function () {
+			return $(this).attr("lay-id") == opt.id;
+		}).length > 0;
 
-			var that = this;
-
-			if (opt.type === "_iframe") {
-
-				element.tabAdd(this.option.elem, {
-					id: opt.id,
-					title: title,
-					content: `<iframe id="${opt.id}" type="${opt.type}" data-frameid="${opt.id}" scrolling="auto" frameborder="0" src="${opt.url}" style="width:100%;height:100%;" allowfullscreen="true"></iframe>`
-				});
-
-			} else {
-
-				$.ajax({
-					url: opt.url,
-					type: 'get',
-					dataType: 'html',
-					async: false,
-					success: function (data) {
-						element.tabAdd(that.option.elem, {
-							id: opt.id,
-							title: title,
-							content: `<div id="${opt.id}" type="${opt.type}" data-frameid="${opt.id}" src="${opt.url}">${data}</div>`,
-						});
-					},
-					error: function (xhr, textstatus, thrown) {
-						return layer.msg('Status:' + xhr.status + '，' + xhr.statusText + '，请稍后再试！');
-					}
-				});
-			}
-
-			tabData.push(opt);
-			sessionStorage.setItem(that.option.elem + "-pear-tab-page-data", JSON.stringify(tabData));
-			sessionStorage.setItem(that.option.elem + "-pear-tab-page-data-current", opt.id);
-
-		} else {
-
-			var isData = false;
-			$.each($(".layui-tab[lay-filter='" + this.option.elem + "'] .layui-tab-title li[lay-id]"),
-				function () {
-					if ($(this).attr("lay-id") == opt.id) {
-						isData = true;
-					}
-				})
-
-			if (isData == false) {
-
-				if (this.option.tabMax != false) {
-					if ($(".layui-tab[lay-filter='" + this.option.elem + "'] .layui-tab-title li[lay-id]")
-						.length >= this.option.tabMax) {
-						layer.msg("最多打开" + this.option.tabMax + "个标签页", {
-							icon: 2,
-							time: 1000,
-							shift: 6
-						});
-						return false;
-					}
-				}
-
-				var that = this;
-				if (opt.type === "_iframe") {
-					element.tabAdd(this.option.elem, {
-						id: opt.id,
-						title: title,
-						content: `<iframe id="${opt.id}" type="${opt.type}" data-frameid="${opt.id}" scrolling="auto" frameborder="0" src="${opt.url}" style="width:100%;height:100%;" allowfullscreen="true"></iframe>`
-					});
-				} else {
-					$.ajax({
-						url: opt.url,
-						type: 'get',
-						dataType: 'html',
-						async: false,
-						success: function (data) {
-							element.tabAdd(that.option.elem, {
-								id: opt.id,
-								title: title,
-								content: `<div id="${opt.id}" type="${opt.type}" data-frameid="${opt.id}" src="${opt.url}">${data}</div>`,
-							});
-						},
-						error: function (xhr, textstatus, thrown) {
-							return layer.msg('Status:' + xhr.status + '，' + xhr.statusText + '，请稍后再试！');
-						}
-					});
-				}
-				tabData.push(opt);
-				sessionStorage.setItem(that.option.elem + "-pear-tab-page-data", JSON.stringify(tabData));
-				sessionStorage.setItem(that.option.elem + "-pear-tab-page-data-current", opt.id);
-			}
+		if (isData) {
+			element.tabChange(elem, opt.id);
+			sessionStorage.setItem(elem + "-pear-tab-page-data-current", opt.id);
+			return;
 		}
-		element.tabChange(this.option.elem, opt.id);
-		sessionStorage.setItem(this.option.elem + "-pear-tab-page-data-current", opt.id);
+		if (tabItems.length > 0 && this.option.tabMax != false && tabItems.length >= this.option.tabMax) {
+			layer.msg("最多打开" + this.option.tabMax + "个标签页", {
+				icon: 2,
+				time: 1000,
+				shift: 6
+			});
+			return false;
+		}
+
+		var finish = function (content) {
+			element.tabAdd(elem, {
+				id: opt.id,
+				title: title,
+				content: content,
+			});
+			tabData.push(opt);
+			sessionStorage.setItem(elem + "-pear-tab-page-data", JSON.stringify(tabData));
+			sessionStorage.setItem(elem + "-pear-tab-page-data-current", opt.id);
+			element.tabChange(elem, opt.id);
+			sessionStorage.setItem(elem + "-pear-tab-page-data-current", opt.id);
+		};
+
+		if (opt.type === "_iframe") {
+			finish(`<iframe id="${opt.id}" type="${opt.type}" data-frameid="${opt.id}" scrolling="auto" frameborder="0" src="${opt.url}" style="width:100%;height:100%;" allowfullscreen="true"></iframe>`);
+			return;
+		}
+
+		// 异步加载页面片段, 避免同步 XHR 阻塞交互
+		$.ajax({
+			url: opt.url,
+			type: 'get',
+			dataType: 'html',
+			success: function (data) {
+				finish(`<div id="${opt.id}" type="${opt.type}" data-frameid="${opt.id}" src="${opt.url}">${data}</div>`);
+			},
+			error: function (xhr, textstatus, thrown) {
+				return layer.msg('Status:' + xhr.status + '，' + xhr.statusText + '，请稍后再试！');
+			}
+		});
 	}
 
 	/**
@@ -515,19 +474,8 @@ layui.define(['jquery', 'element', 'dropdown'], function (exports) {
 				content += `<div class="${option.index == index ? 'layui-show' : ''} layui-tab-item"><iframe id="${item.id}" type="${item.type}" data-frameid="${item.id}" scrolling="auto" frameborder="0" src="${item.url}" style="width:100%;height:100%;" allowfullscreen="true"></iframe></div>`
 
 			} else {
-
-				$.ajax({
-					url: item.url,
-					type: 'get',
-					dataType: 'html',
-					async: false,
-					success: function (data) {
-						content += `<div class="${option.index == index ? 'layui-show' : ''} layui-tab-item"><div id="${item.id}" type="${item.type}" data-frameid="${item.id}"  src="${item.url}">${data}</div></div>`;
-					},
-					error: function (xhr) {
-						return layer.msg('Status:' + xhr.status + '，' + xhr.statusText + '，请稍后再试！');
-					}
-				});
+				// 先输出占位容器, 页面片段在渲染后异步加载, 避免同步 XHR 阻塞首屏
+				content += `<div class="${option.index == index ? 'layui-show' : ''} layui-tab-item"><div id="${item.id}" type="${item.type}" data-frameid="${item.id}" src="${item.url}"></div></div>`;
 			}
 
 			index++;
@@ -543,6 +491,34 @@ layui.define(['jquery', 'element', 'dropdown'], function (exports) {
 		tab += '</div>';
 		tab += ''
 		return tab;
+	}
+
+	/** 异步加载各标签页页面片段 (首屏不再使用同步 XHR) */
+	function loadTabContents(option) {
+		if (!option.data) {
+			return;
+		}
+		$.each(option.data, function (i, item) {
+			if (item.type === "_iframe") {
+				return;
+			}
+			var $target = $("#" + option.elem).find(".layui-tab-content [id='" + item.id + "']").first();
+			if (!$target.length) {
+				return;
+			}
+			$.ajax({
+				url: item.url,
+				type: 'get',
+				dataType: 'html',
+				success: function (data) {
+					$target.html(data);
+					element.init();
+				},
+				error: function (xhr) {
+					return layer.msg('Status:' + xhr.status + '，' + xhr.statusText + '，请稍后再试！');
+				}
+			});
+		});
 	}
 
 	function rollPage(d, option) {

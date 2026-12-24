@@ -13,7 +13,8 @@ layui.define(['jquery', 'layer'], function (exports) {
 		layer = layui.layer,
 		API_BASE = '/api/admin',
 		redirecting = false,
-		currentUser = null;
+		currentUser = null,
+		currentSite = null;
 
 	/**
 	 * 规范化接口基础前缀: 去除首尾空白和末尾斜杠; 缺省/空恢复同源 /api/admin
@@ -265,6 +266,18 @@ layui.define(['jquery', 'layer'], function (exports) {
 		menu: function () {
 			return request('GET', '/menu');
 		},
+		/** 首页初始化聚合数据: 一次请求返回 { user, menus, site }, 并缓存当前用户供 hasPerm 使用 */
+		bootstrap: function () {
+			return request('GET', '/bootstrap').then(function (data) {
+				if (data && data.user) {
+					currentUser = data.user;
+				}
+				if (data && data.site) {
+					currentSite = data.site;
+				}
+				return data || {};
+			});
+		},
 		/** 站点信息 (需登录, 所有已登录用户可读): { site_name, announcement } */
 		siteInfo: function () {
 			return request('GET', '/site');
@@ -273,9 +286,13 @@ layui.define(['jquery', 'layer'], function (exports) {
 		publicSiteInfo: function () {
 			return request('GET', '/site/public', null, { auth: false });
 		},
-		/** 获取已缓存的当前用户信息 (未调用过 me() 时为 null) */
+		/** 获取已缓存的当前用户信息 (未调用过 me()/bootstrap() 时为 null) */
 		currentUser: function () {
 			return currentUser;
+		},
+		/** 获取已缓存的站点信息 (bootstrap() 成功后可用; 未加载时为 null) */
+		currentSite: function () {
+			return currentSite;
 		},
 		/** 是否具备指定权限码 (超管恒为 true; 需先调用 me()) */
 		hasPerm: function (code) {
@@ -307,6 +324,7 @@ layui.define(['jquery', 'layer'], function (exports) {
 		/** 清除缓存的当前用户信息 */
 		clearCurrentUser: function () {
 			currentUser = null;
+			currentSite = null;
 		},
 		/** 解析登录后安全跳转地址 */
 		resolveRedirect: resolveRedirect,

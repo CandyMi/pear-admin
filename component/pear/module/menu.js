@@ -52,7 +52,8 @@ layui.define(['table', 'jquery', 'element'], function (exports) {
 				});
 			}
 		} else {
-			window.setTimeout(function () { renderMenu(option); }, 500);
+			// 数据已由调用方注入; 延后到 menu.render 返回、调用方完成实例赋值后再渲染 (避免 done 回调访问未赋值的实例)
+			window.setTimeout(function () { renderMenu(option); }, 0);
 		}
 
 		$("#" + opt.elem).height(option.height)

@@ -95,65 +95,83 @@
 				var yaml = layui.yaml;
 				var $ = layui.jquery;
 
-				// 读取接口前缀配置 (api.base), 缺省/空保持同源 /api/admin
-				var pageConfig = yaml.load("config/pear.config.yml") || {};
-				auth.setApiBase(pageConfig.api && pageConfig.api.base);
-
-				// 页面配置 + 当前用户可见菜单 (RBAC) + 站点信息 (站点名称对所有登录用户生效)
-				admin.setConfigurationProvider(function () {
-					return Promise.all([
-						auth.me(),
-						auth.menu(),
-						// 旧后端可能没有 /site 接口, 失败时回退静态配置, 不阻塞页面渲染
-						auth.siteInfo().catch(function () { return null; })
-					]).then(function (result) {
-						var user = result[0].user || {};
-						var menus = result[1] || [];
-						var site = result[2] || {};
-						var config = yaml.load("config/pear.config.yml");
-						// 系统设置中的站点名称优先于 config/pear.config.yml 的 logo.title (转义后交给 logoRender 的 .html 渲染)
-						if (site.site_name) {
-							config.logo = config.logo || {};
-							config.logo.title = $('<div>').text(site.site_name).html();
-							document.title = site.site_name;
-						}
-						config.menu.async = false;
-						config.menu.data = menus;
-
-						// 固定首页节点由后端按权限返回 (id=home): 管理员指向仪表盘, 其他用户指向通用首页
-						// 首页为所有角色必选权限; 未返回首页节点时使用配置默认的 home.html, 不假设其它默认首页
-						var homeNode = null;
-						(function findHome(list) {
-							(list || []).forEach(function (node) {
-								if (!homeNode && String(node.id) === 'home') {
-									homeNode = node;
-								}
-								if (node.children && node.children.length) {
-									findHome(node.children);
-								}
-							});
-						})(menus);
-						if (homeNode) {
-							config.tab.index = {
-								id: String(homeNode.id),
-								href: homeNode.href,
-								title: homeNode.title || config.tab.index.title
-							};
-						}
-						config.menu.select = String(config.tab.index.id);
-
-						// 顶部用户信息展示
-						var displayName = user.nickname || user.username || '';
-						if (displayName) {
-							$(".layui-nav-item.user > a").attr("title", displayName);
-							var $userMenu = $(".layui-nav-item.user .layui-nav-child");
-							if ($userMenu.length && !$userMenu.find(".user-display-name").length) {
-								var $dd = $('<dd class="user-display-name"><a href="javascript:;"></a></dd>');
-								$dd.find("a").text(displayName);
-								$userMenu.prepend($dd);
+				// 异步读取页面配置 (config/pear.config.yml), 只读一次并复用; 不再同步 XHR 重复加载
+				function loadConfig() {
+					return new Promise(function (resolve, reject) {
+						$.ajax({
+							url: "config/pear.config.yml",
+							type: "GET",
+							dataType: "text"
+						}).done(function (text) {
+							try {
+								resolve(yaml.parse(text) || {});
+							} catch (err) {
+								reject({ code: 500, msg: "页面配置解析失败" });
 							}
-						}
-						return config;
+						}).fail(function (xhr) {
+							reject({ code: xhr.status || 500, msg: "页面配置加载失败" });
+						});
+					});
+				}
+
+				var configPromise = loadConfig();
+
+				// 页面配置 + 当前用户/菜单/站点信息 (一次 /bootstrap 聚合请求, 避免首页并发请求重复鉴权)
+				admin.setConfigurationProvider(function () {
+					return configPromise.then(function (config) {
+						// 读取接口前缀配置 (api.base), 缺省/空保持同源 /api/admin
+						auth.setApiBase(config.api && config.api.base);
+						return auth.bootstrap().then(function (data) {
+							var user = (data && data.user) || {};
+							var menus = (data && data.menus) || [];
+							var site = (data && data.site) || {};
+							// 系统设置中的站点名称优先于 config/pear.config.yml 的 logo.title (转义后交给 logoRender 的 .html 渲染)
+							if (site.site_name) {
+								config.logo = config.logo || {};
+								config.logo.title = $('<div>').text(site.site_name).html();
+								document.title = site.site_name;
+							}
+							config.menu = config.menu || {};
+							config.menu.async = false;
+							config.menu.data = menus;
+
+							// 固定首页节点由后端按权限返回 (id=home): 管理员指向仪表盘, 其他用户指向通用首页
+							// 首页为所有角色必选权限; 未返回首页节点时使用配置默认的 home.html, 不假设其它默认首页
+							var homeNode = null;
+							(function findHome(list) {
+								(list || []).forEach(function (node) {
+									if (!homeNode && String(node.id) === 'home') {
+										homeNode = node;
+									}
+									if (node.children && node.children.length) {
+										findHome(node.children);
+									}
+								});
+							})(menus);
+							config.tab = config.tab || {};
+							config.tab.index = config.tab.index || {};
+							if (homeNode) {
+								config.tab.index = {
+									id: String(homeNode.id),
+									href: homeNode.href,
+									title: homeNode.title || config.tab.index.title || '首页'
+								};
+							}
+							config.menu.select = String(config.tab.index.id || 'home');
+
+							// 顶部用户信息展示
+							var displayName = user.nickname || user.username || '';
+							if (displayName) {
+								$(".layui-nav-item.user > a").attr("title", displayName);
+								var $userMenu = $(".layui-nav-item.user .layui-nav-child");
+								if ($userMenu.length && !$userMenu.find(".user-display-name").length) {
+									var $dd = $('<dd class="user-display-name"><a href="javascript:;"></a></dd>');
+									$dd.find("a").text(displayName);
+									$userMenu.prepend($dd);
+								}
+							}
+							return config;
+						});
 					}).catch(function (err) {
 						if (err && err.code && err.code !== 401) {
 							popup.failure(err.msg || "页面初始化失败");
@@ -165,7 +183,7 @@
 
 				// 渲染
 				admin.render();
-				 
+
 				// 注销
 				admin.logout(function(){
 					return auth.logout().then(function () {

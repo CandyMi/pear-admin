@@ -89,16 +89,24 @@
 		});
 
 		// 站点公告 (与管理员仪表盘共用 /site, 普通用户首页同样展示)
+		function renderNotice(data) {
+			data = data || {};
+			if (data.announcement) {
+				$page.find('#homeNoticeText').text(data.announcement);
+				$page.find('#homeNotice').show();
+			} else {
+				$page.find('#homeNotice').hide();
+			}
+		}
+
 		function loadNotice() {
-			auth.siteInfo().then(function (data) {
-				data = data || {};
-				if (data.announcement) {
-					$page.find('#homeNoticeText').text(data.announcement);
-					$page.find('#homeNotice').show();
-				} else {
-					$page.find('#homeNotice').hide();
-				}
-			}).catch(function () {
+			// 优先复用 bootstrap 缓存的站点信息, 避免首页首屏重复请求 /site
+			var cached = auth.currentSite ? auth.currentSite() : null;
+			if (cached) {
+				renderNotice(cached);
+				return;
+			}
+			auth.siteInfo().then(renderNotice).catch(function () {
 				$page.find('#homeNotice').hide();
 			});
 		}

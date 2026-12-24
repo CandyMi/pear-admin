@@ -169,16 +169,24 @@
 		}
 
 		// 站点公告 (所有登录用户可读, 与普通用户首页共用 /site)
+		function renderNotice(data) {
+			data = data || {};
+			if (data.announcement) {
+				$('#dashboardPage #dashboardNoticeText').text(data.announcement);
+				$('#dashboardPage #dashboardNotice').show();
+			} else {
+				$('#dashboardPage #dashboardNotice').hide();
+			}
+		}
+
 		function loadNotice() {
-			auth.siteInfo().then(function (data) {
-				data = data || {};
-				if (data.announcement) {
-					$('#dashboardPage #dashboardNoticeText').text(data.announcement);
-					$('#dashboardPage #dashboardNotice').show();
-				} else {
-					$('#dashboardPage #dashboardNotice').hide();
-				}
-			}).catch(function () {
+			// 优先复用 bootstrap 缓存的站点信息, 避免首页首屏重复请求 /site
+			var cached = auth.currentSite ? auth.currentSite() : null;
+			if (cached) {
+				renderNotice(cached);
+				return;
+			}
+			auth.siteInfo().then(renderNotice).catch(function () {
 				$('#dashboardPage #dashboardNotice').hide();
 			});
 		}

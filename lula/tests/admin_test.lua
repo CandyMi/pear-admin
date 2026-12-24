@@ -1202,7 +1202,13 @@ local function make_api_deps()
     menu = {
       menu = function (_, user)
         calls.menu = user
-        return Result.ok({ })
+        return Result.ok({ { id = 'home', title = '首页' } })
+      end,
+    },
+    settings = {
+      site_info = function (_, user)
+        calls.site_info = user
+        return Result.ok({ site_name = 'Demo', announcement = 'hello' })
       end,
     },
     guard = {
@@ -1231,7 +1237,7 @@ do
   -- 路由完整
   local expect_paths = {
     '/api/admin/init', '/api/admin/login-init', '/api/admin/login',
-    '/api/admin/logout', '/api/admin/me', '/api/admin/menu',
+    '/api/admin/logout', '/api/admin/me', '/api/admin/menu', '/api/admin/bootstrap',
   }
   for i = 1, #expect_paths do
     check(server.map[expect_paths[i]] ~= nil, 'api route registered: ' .. expect_paths[i])
@@ -1389,6 +1395,23 @@ do
   server.map['/api/admin/menu'](new_req({ method = 'GET', path = '/api/admin/menu' }), menu_res2)
   eq(menu_res2.status, 200, 'api menu authorized status')
   eq(calls.menu.id, 5, 'api menu passes user_ctx')
+
+  -- bootstrap: 一次认证聚合 user / menus / site; 与独立接口返回结构保持一致
+  results.auth_user = nil
+  local boot_unauth = new_res()
+  server.map['/api/admin/bootstrap'](new_req({ method = 'GET', path = '/api/admin/bootstrap' }), boot_unauth)
+  eq(boot_unauth.status, 401, 'api bootstrap unauthorized -> 401')
+
+  results.auth_user = { id = 5, username = 'alice' }
+  local auth_calls_before = calls.require_auth or 0
+  local boot_res = new_res()
+  server.map['/api/admin/bootstrap'](new_req({ method = 'GET', path = '/api/admin/bootstrap' }), boot_res)
+  eq(boot_res.status, 200, 'api bootstrap authorized status')
+  eq(calls.require_auth, auth_calls_before + 1, 'api bootstrap authenticates once')
+  eq(boot_res.body.data.user.id, 5, 'api bootstrap user')
+  eq(boot_res.body.data.menus[1].id, 'home', 'api bootstrap menus')
+  eq(boot_res.body.data.site.site_name, 'Demo', 'api bootstrap site')
+  eq(calls.site_info.id, 5, 'api bootstrap passes user to site')
 
   -- 可信跨源白名单 (Api deps.allowed_origins)
   local cors_deps, cors_calls = make_api_deps()
@@ -1699,7 +1722,7 @@ do
 
   for _, path in ipairs({
     '/api/admin/init', '/api/admin/login-init', '/api/admin/login',
-    '/api/admin/logout', '/api/admin/me', '/api/admin/menu',
+    '/api/admin/logout', '/api/admin/me', '/api/admin/menu', '/api/admin/bootstrap',
     '/', '/index.html', '/login.html', '/init.html',
   }) do
     check(server.map[path] ~= nil, 'app route registered: ' .. path)
@@ -1783,6 +1806,19 @@ do
   }), menu_res)
   eq(menu_res.status, 200, 'app menu status')
   check(type(menu_res.body.data) == 'table', 'app menu data is table')
+
+  local boot_res = new_res()
+  server.map['/api/admin/bootstrap'](new_req({
+    method = 'GET', path = '/api/admin/bootstrap',
+    headers = { Cookie = 'lula_admin_sid=' .. sid_cookie },
+  }), boot_res)
+  eq(boot_res.status, 200, 'app bootstrap status')
+  eq(boot_res.body.data.user.username, 'admin', 'app bootstrap username')
+  check(type(boot_res.body.data.menus) == 'table', 'app bootstrap menus')
+  eq(boot_res.body.data.site.site_name, 'Lula Admin', 'app bootstrap site_name')
+  eq(boot_res.body.data.site.page_size, Constants.PAGE_DEFAULT, 'app bootstrap page_size')
+  check(#boot_res.cookies >= 1 and boot_res.cookies[#boot_res.cookies].name == Constants.COOKIE_SID,
+    'app bootstrap renews sid cookie')
 
   local logout_res = new_res()
   server.map['/api/admin/logout'](new_req({

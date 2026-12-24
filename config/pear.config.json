@@ -107,7 +107,7 @@
 		}
 	],
 	"other": {
-		"keepLoad": "1200",
+		"keepLoad": "0",
 		"autoHead": false,
 		"footer": false
 	},

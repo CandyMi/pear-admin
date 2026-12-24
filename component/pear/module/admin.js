@@ -409,9 +409,15 @@ layui.define(['jquery', 'tools', 'element', 'yaml', 'form', 'tabPage', 'menu', '
 
 			this.keepLoad = function (param) {
 				compatible()
-				setTimeout(function () {
+				// 默认渲染完成即隐藏加载层; other.keepLoad > 0 时按配置保留最短展示时长
+				var delay = parseInt(param && param.other && param.other.keepLoad, 10);
+				if (delay > 0) {
+					setTimeout(function () {
+						$(".loader-wrapper").fadeOut(200);
+					}, delay);
+				} else {
 					$(".loader-wrapper").fadeOut(200);
-				}, param.other.keepLoad)
+				}
 			}
 
 			/***
