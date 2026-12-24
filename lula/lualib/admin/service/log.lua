@@ -1,9 +1,10 @@
 -- lualib/admin/service/log.lua — 登录日志 / 操作日志查询用例 (Lua.Admin.Services.Log)
 --
--- 依赖注入: LogService({ log = <Repo.Log> })
+-- 依赖注入: LogService({ log = <Repo.Log>, setting = <Repo.Setting> (可选, 用于读取默认分页 page_size) })
 -- 用法: local LogService = require "admin.service.log"; local svc = LogService({ log = repo })
 
 local Logger = require "admin.core.logger"
+local Paging = require "admin.core.paging"
 local Result = require "admin.core.result"
 local Validate = require "admin.core.validate"
 local ccjson = require "ccjson"
@@ -26,6 +27,7 @@ end
 
 ---@class Lua.Admin.Services.LogDeps
 ---@field log Lua.Admin.Repo.Log
+---@field setting? Lua.Admin.Repo.Setting
 
 ---@class Lua.Admin.Services.Log
 local LogService = class.class('Lua.Admin.Services.Log')
@@ -41,6 +43,7 @@ end
 function LogService:init(deps)
   assert(type(deps) == 'table' and deps.log, 'LogService(...) requires { log = ... }')
   self.log = deps.log
+  self.setting = deps.setting
 end
 
 ---comment 解析公共筛选参数
@@ -90,7 +93,7 @@ end
 ---@return table @Result
 function LogService:login_logs(user_ctx, query)
   query = type(query) == 'table' and query or { }
-  local page, limit, offset = Validate.page(query, 10, 100)
+  local page, limit, offset = Paging.parse(query, self.setting)
   local filter, errmsg = self:_parse_filter(query)
   if not filter then
     return Result.fail(400, errmsg)
@@ -126,7 +129,7 @@ end
 ---@return table @Result
 function LogService:operation_logs(user_ctx, query)
   query = type(query) == 'table' and query or { }
-  local page, limit, offset = Validate.page(query, 10, 100)
+  local page, limit, offset = Paging.parse(query, self.setting)
   local filter, errmsg = self:_parse_filter(query)
   if not filter then
     return Result.fail(400, errmsg)

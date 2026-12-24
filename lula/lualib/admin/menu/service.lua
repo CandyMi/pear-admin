@@ -7,6 +7,7 @@
 --     其他用户 → view/dashboard/home.html (通用首页)
 -- 用法: local MenuService = require "admin.menu.service"; local menu = MenuService({ rbac = rbac_repo })
 
+local Constants = require "admin.core.constants"
 local Logger = require "admin.core.logger"
 local Result = require "admin.core.result"
 local Builder = require "admin.menu.builder"
@@ -47,7 +48,7 @@ end
 local function build_home_node(user_ctx)
   local perm_set = user_ctx.permission_set
   local is_admin = user_ctx.is_super == true
-    or (type(perm_set) == 'table' and perm_set['dashboard:view'] == true)
+    or (type(perm_set) == 'table' and perm_set[Constants.PERM_DASHBOARD_VIEW] == true)
   return {
     id = 'home',
     title = '首页',

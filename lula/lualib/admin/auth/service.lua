@@ -132,7 +132,7 @@ function Service:login_init()
       return Result.fail(500, '服务器内部错误')
     end
     captcha_image = gen.image
-    captcha_length = self.captcha.length or 4
+    captcha_length = self.captcha.length or Constants.CAPTCHA_DEFAULT_LENGTH
   else
     state_hash = Crypto.sha256_hex(state)
   end
@@ -156,7 +156,7 @@ function Service:login_init()
         path = Constants.COOKIE_STATE_PATH,
         httponly = true,
         samesite = 'Lax',
-        ['max-age'] = 300,
+        ['max-age'] = Constants.CHALLENGE_TTL,
       },
     },
   })

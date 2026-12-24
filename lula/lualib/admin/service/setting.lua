@@ -12,6 +12,7 @@
 -- 用法: local SettingService = require "admin.service.setting"; local svc = SettingService({ ... })
 
 local Audit = require "admin.core.audit"
+local Constants = require "admin.core.constants"
 local Logger = require "admin.core.logger"
 local Result = require "admin.core.result"
 local Validate = require "admin.core.validate"
@@ -33,12 +34,12 @@ local setmetatable = setmetatable
 
 ---@type Lua.Admin.SettingDef[]
 local DEFS = {
-  { key = 'site_name', value_type = 'string', group_key = 'basic', remark = '站点名称',
-    max_len = 64, default = 'Lula Admin' },
-  { key = 'site_announcement', value_type = 'string', group_key = 'basic', remark = '站点公告',
-    max_len = 500, default = '' },
-  { key = 'page_size', value_type = 'int', group_key = 'basic', remark = '默认分页大小 (5-100)',
-    min = 5, max = 100, default = '10' },
+  { key = Constants.SETTING_SITE_NAME, value_type = 'string', group_key = 'basic', remark = '站点名称',
+    max_len = 64, default = Constants.DEFAULT_SITE_NAME },
+  { key = Constants.SETTING_SITE_ANNOUNCEMENT, value_type = 'string', group_key = 'basic', remark = '站点公告',
+    max_len = 500, default = Constants.DEFAULT_SITE_ANNOUNCEMENT },
+  { key = Constants.SETTING_PAGE_SIZE, value_type = 'int', group_key = 'basic', remark = '默认分页大小 (5-100)',
+    min = Constants.PAGE_SIZE_MIN, max = Constants.PAGE_SIZE_MAX, default = Constants.DEFAULT_PAGE_SIZE },
 }
 
 local DEF_INDEX = { }
@@ -123,9 +124,9 @@ end
 ---@return table @Result
 function SettingService:public_info()
   local values = self:_read_values()
-  local site_name = values.site_name
+  local site_name = values[Constants.SETTING_SITE_NAME]
   if site_name == nil or site_name == '' then
-    site_name = DEF_INDEX.site_name.default
+    site_name = DEF_INDEX[Constants.SETTING_SITE_NAME].default
   end
   return Result.ok({ site_name = site_name })
 end
@@ -135,13 +136,20 @@ end
 ---@return table @Result
 function SettingService:site_info(user_ctx)
   local values = self:_read_values()
-  local site_name = values.site_name
+  local site_name = values[Constants.SETTING_SITE_NAME]
   if site_name == nil or site_name == '' then
-    site_name = DEF_INDEX.site_name.default
+    site_name = DEF_INDEX[Constants.SETTING_SITE_NAME].default
+  end
+  local page_size = Validate.int(values[Constants.SETTING_PAGE_SIZE],
+    Constants.PAGE_SIZE_MIN, Constants.PAGE_SIZE_MAX)
+  if page_size == nil then
+    page_size = tonumber(Constants.DEFAULT_PAGE_SIZE) or Constants.PAGE_DEFAULT
   end
   return Result.ok({
     site_name = site_name,
-    announcement = values.site_announcement or DEF_INDEX.site_announcement.default,
+    announcement = values[Constants.SETTING_SITE_ANNOUNCEMENT]
+      or DEF_INDEX[Constants.SETTING_SITE_ANNOUNCEMENT].default,
+    page_size = page_size,
   })
 end
 

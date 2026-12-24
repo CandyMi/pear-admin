@@ -147,6 +147,7 @@ function App:init(opt)
     auth = repos.auth,
     password = password,
     log = repos.log,
+    setting = repos.setting,
   })
   self.roles = RoleService({
     db = opt.db,
@@ -160,6 +161,7 @@ function App:init(opt)
   })
   self.logs = LogService({
     log = repos.log,
+    setting = repos.setting,
   })
   self.dashboard = DashboardService({
     user = repos.user,

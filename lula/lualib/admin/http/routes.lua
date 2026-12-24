@@ -6,6 +6,7 @@
 --   - 危险操作额外要求超级管理员 (guard:require_super), 服务层再次校验 + 密码确认
 -- 用法: local Routes = require "admin.http.routes"; Routes.register(server, deps)
 
+local Constants = require "admin.core.constants"
 local Request = require "admin.http.request"
 local Response = require "admin.http.response"
 local Router = require "admin.http.router"
@@ -173,7 +174,7 @@ function Routes.register(server, deps)
   end)
 
   -- ── 仪表盘 ────────────────────────────────────────────────────────────
-  get('/api/admin/dashboard/stats', 'dashboard:view', function (req, res, user)
+  get('/api/admin/dashboard/stats', Constants.PERM_DASHBOARD_VIEW, function (req, res, user)
     Response.send_result(res, deps.dashboard:stats(user))
   end)
 

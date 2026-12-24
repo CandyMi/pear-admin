@@ -77,9 +77,25 @@
 			auth = layui.auth,
 			popup = layui.popup;
 
+		// 默认分页大小优先读取 /bootstrap 缓存的系统设置 page_size, 回退 10
+		function defaultLimit() {
+			var site = auth.currentSite ? auth.currentSite() : null;
+			var n = site && parseInt(site.page_size, 10);
+			return (n >= 5 && n <= 100) ? n : 10;
+		}
+
+		function pageLimits(current) {
+			var limits = [10, 20, 50, 100];
+			if (limits.indexOf(current) === -1) {
+				limits.push(current);
+				limits.sort(function (a, b) { return a - b; });
+			}
+			return limits;
+		}
+
 		var state = {
 			page: 1,
-			limit: 10,
+			limit: defaultLimit(),
 			keyword: '',
 			status: '',
 			role_id: '',
@@ -149,7 +165,7 @@
 				count: state.total,
 				limit: state.limit,
 				curr: state.page,
-				limits: [10, 20, 50, 100],
+				limits: pageLimits(state.limit),
 				layout: ['count', 'prev', 'page', 'next', 'limit', 'skip'],
 				jump: function (obj, first) {
 					if (first) {

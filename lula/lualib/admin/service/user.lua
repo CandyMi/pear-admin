@@ -1,17 +1,19 @@
 -- lualib/admin/service/user.lua — 后台用户管理用例 (Lua.Admin.Services.User)
 --
 -- 依赖注入: UserService({ db = <Db>, user = <Repo.User>, rbac = <Repo.RBAC>,
---                         auth = <Repo.Auth>, password = <Auth.Password>, log = <Repo.Log> })
+--                         auth = <Repo.Auth>, password = <Auth.Password>, log = <Repo.Log>,
+--                         setting = <Repo.Setting> (可选, 用于读取默认分页 page_size) })
 -- 覆盖: 用户分页查询 / 新增 / 编辑 / 删除 / 启禁用 / 重置密码 / 分配角色。
 -- 安全要点:
 --   - 不能删除/禁用当前登录账号
 --   - 不能删除/禁用最后一个启用中的超级管理员
---   - 非超管不能分配 super_admin 角色
+--   - 非超管不能分配超级管理员角色
 --   - 禁用 / 重置密码后吊销目标用户会话 (重置自己密码保留当前会话)
 -- 用法: local UserService = require "admin.service.user"; local svc = UserService({ ... })
 
 local Audit = require "admin.core.audit"
 local Logger = require "admin.core.logger"
+local Paging = require "admin.core.paging"
 local Result = require "admin.core.result"
 local Validate = require "admin.core.validate"
 local ccjson = require "ccjson"
@@ -26,6 +28,7 @@ local type, tonumber, tostring = type, tonumber, tostring
 ---@field auth Lua.Admin.Repo.Auth
 ---@field password Lua.Admin.Auth.Password
 ---@field log? Lua.Admin.Repo.Log
+---@field setting? Lua.Admin.Repo.Setting
 
 ---@class Lua.Admin.Services.User
 local UserService = class.class('Lua.Admin.Services.User')
@@ -47,6 +50,7 @@ function UserService:init(deps)
   self.auth = deps.auth
   self.password = deps.password
   self.log = deps.log
+  self.setting = deps.setting
 end
 
 ---comment 校验角色 id 列表存在, 返回角色映射 (id -> role row)
@@ -79,7 +83,7 @@ end
 ---@return table @Result
 function UserService:list(user_ctx, query)
   query = type(query) == 'table' and query or { }
-  local page, limit, offset = Validate.page(query, 10, 100)
+  local page, limit, offset = Paging.parse(query, self.setting)
 
   local keyword = query.keyword == nil and '' or Validate.str(query.keyword, 64)
   if keyword == nil then

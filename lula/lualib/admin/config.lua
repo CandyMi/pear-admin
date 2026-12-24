@@ -7,6 +7,7 @@
 -- JSON 解析走 ccjson; 环境变量读取走 ccsys.getenvironments() (可注入 opts.env 便于测试)
 -- 用法: local Config = require "admin.config"; local cfg, err = Config():load()
 
+local Constants = require "admin.core.constants"
 local ccjson = require "ccjson"
 local ccsys = require "ccsys"
 local Logger = require "admin.core.logger"
@@ -139,11 +140,11 @@ function Config:init()
   self.init_token = ''
   self.cors = { origins = { } }
   self.captcha = {
-    enabled = true,
-    length = 4,
-    width = 120,
-    height = 40,
-    legacy = true,
+    enabled = Constants.CAPTCHA_DEFAULT_ENABLED,
+    length = Constants.CAPTCHA_DEFAULT_LENGTH,
+    width = Constants.CAPTCHA_DEFAULT_WIDTH,
+    height = Constants.CAPTCHA_DEFAULT_HEIGHT,
+    legacy = Constants.CAPTCHA_DEFAULT_LEGACY,
   }
 end
 

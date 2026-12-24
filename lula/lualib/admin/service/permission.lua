@@ -7,6 +7,7 @@
 -- 用法: local PermissionService = require "admin.service.permission"; local svc = PermissionService({ ... })
 
 local Audit = require "admin.core.audit"
+local Constants = require "admin.core.constants"
 local Logger = require "admin.core.logger"
 local Result = require "admin.core.result"
 local Validate = require "admin.core.validate"
@@ -16,7 +17,6 @@ local class = require "class"
 local type, tonumber, tostring = type, tonumber, tostring
 
 local CODE_PATTERN = '^[A-Za-z0-9_.:-]+$'
-local HOME_PERM_CODE = 'menu:home'
 local OPEN_TYPES = { [''] = true, ['_component'] = true, ['_iframe'] = true, ['_layer'] = true, ['_blank'] = true }
 local HTTP_METHODS = { [''] = true, ['GET'] = true, ['POST'] = true }
 
@@ -241,7 +241,7 @@ function PermissionService:update(user_ctx, input, meta)
   if not current then
     return Result.fail(404, '权限不存在')
   end
-  if current.code == HOME_PERM_CODE then
+  if current.code == Constants.PERM_MENU_HOME then
     return Result.fail(400, '内置首页权限不可编辑')
   end
   local fields, errmsg = self:_parse_fields(input)
@@ -316,7 +316,7 @@ function PermissionService:remove(user_ctx, input, meta)
   if not current then
     return Result.fail(404, '权限不存在')
   end
-  if current.code == HOME_PERM_CODE then
+  if current.code == Constants.PERM_MENU_HOME then
     return Result.fail(400, '内置首页权限不可删除')
   end
   local child_count, cerr = self.rbac:permission_child_count(id)

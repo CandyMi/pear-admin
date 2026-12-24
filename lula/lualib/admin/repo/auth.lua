@@ -4,12 +4,13 @@
 -- session 只存 sha256(sid), 所有时间使用 UTC_TIMESTAMP(3)。
 -- 用法: local AuthRepo = require "admin.repo.auth"; local repo = AuthRepo(db)
 
+local Constants = require "admin.core.constants"
 local class = require "class"
 
 local SQL = {
   -- 登录 Challenge
   challenge_cleanup = 'DELETE FROM lula_admin_login_challenge WHERE expires_at < UTC_TIMESTAMP(3)',
-  challenge_insert = 'INSERT INTO lula_admin_login_challenge (lula_nonce, lula_state_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 300 SECOND))',
+  challenge_insert = 'INSERT INTO lula_admin_login_challenge (lula_nonce, lula_state_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? SECOND))',
   challenge_consume = 'UPDATE lula_admin_login_challenge SET used_at = UTC_TIMESTAMP(3) WHERE lula_nonce = ? AND lula_state_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3)',
   challenge_state_select = 'SELECT lula_state_hash FROM lula_admin_login_challenge WHERE lula_nonce = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3) LIMIT 1',
 
@@ -52,12 +53,13 @@ function Auth:cleanup_challenges()
   return self.db:execute(SQL.challenge_cleanup)
 end
 
----comment 创建登录 challenge (5 分钟有效)
+---comment 创建登录 challenge (默认 Constants.CHALLENGE_TTL 秒有效)
 ---@param nonce string
 ---@param state_hash string @state 摘要 (启用图形验证码时同时绑定验证码摘要)
+---@param ttl? integer @有效期秒数 (默认 Constants.CHALLENGE_TTL)
 ---@return table? result, string? err
-function Auth:create_challenge(nonce, state_hash)
-  return self.db:execute(SQL.challenge_insert, nonce, state_hash)
+function Auth:create_challenge(nonce, state_hash, ttl)
+  return self.db:execute(SQL.challenge_insert, nonce, state_hash, ttl or Constants.CHALLENGE_TTL)
 end
 
 ---comment 查询未消费且未过期 challenge 的 state 哈希 (启用图形验证码时先读取再原子消费)

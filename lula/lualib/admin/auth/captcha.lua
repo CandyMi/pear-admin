@@ -6,6 +6,7 @@
 -- 依赖: admin.zlib.png (惰性加载, 需运行时 libz) 与 admin.core.crypto。
 -- 用法: local Captcha = require "admin.auth.captcha"; local cap = Captcha({ enabled = true })
 
+local Constants = require "admin.core.constants"
 local Crypto = require "admin.core.crypto"
 local class = require "class"
 
@@ -47,11 +48,11 @@ end
 ---@param opt? Lua.Admin.Auth.CaptchaOptions
 function Captcha:init(opt)
   opt = opt or { }
-  self.enabled = opt.enabled ~= false
-  self.length = opt.length or 4
-  self.width = opt.width or 120
-  self.height = opt.height or 40
-  self.legacy = opt.legacy ~= false
+  self.enabled = opt.enabled == nil and Constants.CAPTCHA_DEFAULT_ENABLED or opt.enabled ~= false
+  self.length = opt.length or Constants.CAPTCHA_DEFAULT_LENGTH
+  self.width = opt.width or Constants.CAPTCHA_DEFAULT_WIDTH
+  self.height = opt.height or Constants.CAPTCHA_DEFAULT_HEIGHT
+  self.legacy = opt.legacy == nil and Constants.CAPTCHA_DEFAULT_LEGACY or opt.legacy ~= false
   self._png = nil
 end
 

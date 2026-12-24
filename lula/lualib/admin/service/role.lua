@@ -11,6 +11,7 @@
 -- 用法: local RoleService = require "admin.service.role"; local svc = RoleService({ ... })
 
 local Audit = require "admin.core.audit"
+local Constants = require "admin.core.constants"
 local Logger = require "admin.core.logger"
 local Result = require "admin.core.result"
 local Validate = require "admin.core.validate"
@@ -20,7 +21,6 @@ local class = require "class"
 local type, tonumber, tostring = type, tonumber, tostring
 
 local CODE_PATTERN = '^[a-z][a-z0-9_]*$'
-local HOME_PERM_CODE = 'menu:home'
 
 ---@class Lua.Admin.Services.RoleDeps
 ---@field db Lua.Admin.Db
@@ -145,7 +145,7 @@ function RoleService:create(user_ctx, input, meta)
   end
 
   -- 首页权限为内置必选权限: 先确认权限种子存在, 创建后自动绑定
-  local home_rows, herr = self.rbac:find_permission_by_code(HOME_PERM_CODE)
+  local home_rows, herr = self.rbac:find_permission_by_code(Constants.PERM_MENU_HOME)
   if not home_rows then
     Logger.error('role.create.home_perm', herr)
     return Result.fail(500, '服务器内部错误')
@@ -153,7 +153,7 @@ function RoleService:create(user_ctx, input, meta)
   local home_perm = home_rows[1]
   local home_id = home_perm and tonumber(home_perm.id)
   if not home_id then
-    Logger.error('role.create.home_perm', 'missing builtin permission: ' .. HOME_PERM_CODE)
+    Logger.error('role.create.home_perm', 'missing builtin permission: ' .. Constants.PERM_MENU_HOME)
     return Result.fail(500, '服务器内部错误')
   end
 
@@ -313,12 +313,12 @@ function RoleService:assign_permissions(user_ctx, input, meta)
   for i = 1, #all_rows do
     local p = all_rows[i]
     by_id[tonumber(p.id)] = p
-    if p.code == HOME_PERM_CODE then
+    if p.code == Constants.PERM_MENU_HOME then
       home_id = tonumber(p.id)
     end
   end
   if not home_id then
-    Logger.error('role.permissions.home_perm', 'missing builtin permission: ' .. HOME_PERM_CODE)
+    Logger.error('role.permissions.home_perm', 'missing builtin permission: ' .. Constants.PERM_MENU_HOME)
     return Result.fail(500, '服务器内部错误')
   end
   for i = 1, #permission_ids do
@@ -356,7 +356,7 @@ function RoleService:assign_permissions(user_ctx, input, meta)
     local own = user_ctx.permission_set or { }
     for i = 1, #final_ids do
       local p = by_id[final_ids[i]]
-      if not p or (p.code ~= HOME_PERM_CODE and own[p.code] ~= true) then
+      if not p or (p.code ~= Constants.PERM_MENU_HOME and own[p.code] ~= true) then
         return Result.fail(403, '不能授予自身未拥有的权限')
       end
     end
@@ -367,7 +367,7 @@ function RoleService:assign_permissions(user_ctx, input, meta)
     end
     for i = 1, #current do
       local p = by_id[tonumber(current[i].permission_id)]
-      if p and p.code ~= HOME_PERM_CODE and own[p.code] ~= true then
+      if p and p.code ~= Constants.PERM_MENU_HOME and own[p.code] ~= true then
         return Result.fail(403, '该角色权限超出自身权限范围，无法修改')
       end
     end

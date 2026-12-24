@@ -47,7 +47,7 @@ do
   local modules = {
     'admin', 'admin.config', 'admin.db',
     'admin.core.logger', 'admin.core.result', 'admin.core.crypto', 'admin.core.text', 'admin.core.constants',
-    'admin.core.validate', 'admin.core.audit', 'admin.core.sqltext',
+    'admin.core.validate', 'admin.core.audit', 'admin.core.sqltext', 'admin.core.paging',
     'admin.repo.meta', 'admin.repo.user', 'admin.repo.auth', 'admin.repo.rbac', 'admin.repo.log', 'admin.repo.setting',
     'admin.auth.password', 'admin.auth.seed', 'admin.auth.session', 'admin.auth.bootstrap', 'admin.auth.service',
     'admin.auth.captcha',
@@ -300,7 +300,9 @@ do
   repo2:create_challenge('n1', 's1')
   check(sqls[1].sql:find('lula_state_hash', 1, true) ~= nil, 'auth repo: challenge insert includes state hash')
   check(sqls[1].sql:find('lula_captcha_hash', 1, true) == nil, 'auth repo: no extra captcha column')
+  check(sqls[1].sql:find('INTERVAL ? SECOND', 1, true) ~= nil, 'auth repo: challenge ttl placeholder')
   eq(sqls[1].args[2], 's1', 'auth repo: challenge insert state hash arg')
+  eq(sqls[1].args[3], Constants.CHALLENGE_TTL, 'auth repo: challenge ttl arg')
   local state_rows = repo2:find_challenge_state('n1')
   eq(state_rows[1].lula_state_hash, 'state-hash', 'auth repo: find challenge state hash')
   check(sqls[2].sql:find('SELECT lula_state_hash', 1, true) ~= nil
@@ -640,7 +642,7 @@ do
   eq(#r.cookies, 1, 'login_init cookies')
   eq(r.cookies[1].name, Constants.COOKIE_STATE, 'login_init cookie name')
   eq(r.cookies[1].opt.path, Constants.COOKIE_STATE_PATH, 'login_init cookie path')
-  eq(r.cookies[1].opt['max-age'], 300, 'login_init cookie max-age')
+  eq(r.cookies[1].opt['max-age'], Constants.CHALLENGE_TTL, 'login_init cookie max-age')
   eq(st.challenge_created.state_hash, Crypto.sha256_hex(r.cookies[1].value), 'login_init state hash')
 
   eq(make_auth_env({ initialized = false }):login_init().code, 409, 'login_init uninitialized -> 409')
@@ -2081,9 +2083,15 @@ do
     end,
   }
   local log_repo = { write_operation = function () return { affected_rows = 1 } end }
+  local setting_repo = {
+    get = function (_, key)
+      eq(key, Constants.SETTING_PAGE_SIZE, 'user service reads page_size setting key')
+      return { { lula_key = Constants.SETTING_PAGE_SIZE, lula_value = '20' } }
+    end,
+  }
   local svc = UserService({
     db = fake_db, user = user_repo, rbac = rbac_repo, auth = auth_repo,
-    password = fake_pw, log = log_repo,
+    password = fake_pw, log = log_repo, setting = setting_repo,
   })
   eq(svc:remove(super_ctx, { id = 1 }).code, 400, 'user service cannot delete self')
   eq(svc:set_status(super_ctx, { id = 1, status = 0 }).code, 400, 'user service cannot disable self')
@@ -2117,7 +2125,32 @@ do
     'user service create bad email')
   eq(svc:create(other_ctx, { username = 'newbie', password = 'secret1', role_ids = { 1 } }).code, 403,
     'user service non-super cannot create with super role')
-  eq(svc:list(super_ctx, { }).code, 200, 'user service list empty query ok')
+  local list_res = svc:list(super_ctx, { })
+  eq(list_res.code, 200, 'user service list empty query ok')
+  eq(list_res.data.limit, 20, 'user service list default limit reads page_size setting')
+  eq(svc:list(super_ctx, { limit = 30 }).data.limit, 30, 'user service list explicit limit wins')
+end
+
+do
+  -- Paging: page_size 设置读取与回退
+  local Paging = require "admin.core.paging"
+  local repo = {
+    get = function ()
+      return { { lula_key = Constants.SETTING_PAGE_SIZE, lula_value = '20' } }
+    end,
+  }
+  local page, limit, offset = Paging.parse({ page = 2 }, repo)
+  eq(page, 2, 'paging default page')
+  eq(limit, 20, 'paging default limit from setting')
+  eq(offset, 20, 'paging offset with setting limit')
+  eq(select(2, Paging.parse({ limit = 30 }, repo)), 30, 'paging explicit limit wins')
+  eq(select(2, Paging.parse({ limit = 100 }, repo)), 100, 'paging limit at PAGE_MAX')
+  eq(select(2, Paging.parse({ limit = 1000 }, repo)), Constants.PAGE_DEFAULT, 'paging over-limit falls back to default')
+  eq(select(2, Paging.parse({ }, nil)), Constants.PAGE_DEFAULT, 'paging default without setting')
+  local bad_repo = { get = function () return { { lula_value = '999' } } end }
+  eq(select(2, Paging.parse({ }, bad_repo)), Constants.PAGE_DEFAULT, 'paging out-of-range setting fallback')
+  local err_repo = { get = function () return nil, 'db down' end }
+  eq(select(2, Paging.parse({ }, err_repo)), Constants.PAGE_DEFAULT, 'paging setting error fallback')
 end
 
 do
@@ -2335,6 +2368,7 @@ do
   eq(site_info_res.code, 200, 'setting site_info ok')
   eq(site_info_res.data.site_name, 'My Admin', 'setting site_info site_name')
   eq(site_info_res.data.announcement, '', 'setting site_info default announcement')
+  eq(site_info_res.data.page_size, 20, 'setting site_info page_size')
   local pub_info_res = svc:public_info()
   eq(pub_info_res.code, 200, 'setting public_info ok')
   eq(pub_info_res.data.site_name, 'My Admin', 'setting public_info site_name')
@@ -2413,10 +2447,16 @@ do
       login_logs = function () return { }, 0 end,
       operation_logs = function () return { }, 0 end,
     },
+    setting = {
+      get = function () return { { lula_key = Constants.SETTING_PAGE_SIZE, lula_value = '20' } } end,
+    },
   })
   local ctx = { id = 1 }
-  eq(log_svc:login_logs(ctx, { }).code, 200, 'log service login empty query ok')
-  eq(log_svc:operation_logs(ctx, { }).code, 200, 'log service operation empty query ok')
+  local login_res = log_svc:login_logs(ctx, { })
+  eq(login_res.code, 200, 'log service login empty query ok')
+  eq(login_res.data.limit, 20, 'log service login default limit reads page_size setting')
+  eq(log_svc:operation_logs(ctx, { }).data.limit, 20, 'log service operation default limit reads page_size setting')
+  eq(log_svc:login_logs(ctx, { limit = 30 }).data.limit, 30, 'log service explicit limit wins')
   eq(log_svc:login_logs(ctx, { start = 'bad' }).code, 400, 'log service bad time rejected')
   eq(log_svc:login_logs(ctx, { result = 'x' }).code, 400, 'log service bad result rejected')
 

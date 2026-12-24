@@ -107,8 +107,24 @@
 		var canLogin = false;
 		var canOperation = false;
 
-		var loginState = { page: 1, limit: 10, total: 0, keyword: {}, list: [] };
-		var operationState = { page: 1, limit: 10, total: 0, filters: {}, list: [] };
+		// 默认分页大小优先读取 /bootstrap 缓存的系统设置 page_size, 回退 10
+		function defaultLimit() {
+			var site = auth.currentSite ? auth.currentSite() : null;
+			var n = site && parseInt(site.page_size, 10);
+			return (n >= 5 && n <= 100) ? n : 10;
+		}
+
+		function pageLimits(current) {
+			var limits = [10, 20, 50, 100];
+			if (limits.indexOf(current) === -1) {
+				limits.push(current);
+				limits.sort(function (a, b) { return a - b; });
+			}
+			return limits;
+		}
+
+		var loginState = { page: 1, limit: defaultLimit(), total: 0, keyword: {}, list: [] };
+		var operationState = { page: 1, limit: defaultLimit(), total: 0, filters: {}, list: [] };
 
 		function toQuery(params) {
 			var parts = [];
@@ -188,7 +204,7 @@
 				count: loginState.total,
 				limit: loginState.limit,
 				curr: loginState.page,
-				limits: [10, 20, 50, 100],
+				limits: pageLimits(loginState.limit),
 				layout: ['count', 'prev', 'page', 'next', 'limit', 'skip'],
 				jump: function (obj, first) {
 					if (first) return;
@@ -258,7 +274,7 @@
 				count: operationState.total,
 				limit: operationState.limit,
 				curr: operationState.page,
-				limits: [10, 20, 50, 100],
+				limits: pageLimits(operationState.limit),
 				layout: ['count', 'prev', 'page', 'next', 'limit', 'skip'],
 				jump: function (obj, first) {
 					if (first) return;
