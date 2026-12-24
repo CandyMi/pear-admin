@@ -2689,6 +2689,153 @@ do
   eq(perm_res.status, 403, 'dashboard stats denied without permission')
 end
 
+do
+  -- Db: 空闲断开 (MySQL 4031) 会话失效标记与有限重试
+  local Db = require "admin.db"
+  local err4031 = '{"errcode":"4031","sqlstate":"HY000","severity":"ERROR","info":"disconnected because of inactivity"}'
+
+  -- install_utc_session 包装 session query/execute: 4031 标记连接失效 (state=false/noretry=true)
+  local fake_pool = {
+    _cls = function ()
+      return {
+        state = true,
+        connect = function () return true end,
+        query = function (_, sql)
+          if sql == "SET time_zone = '+00:00'" then
+            return { }
+          end
+          return nil, err4031
+        end,
+        execute = function () return nil, err4031 end,
+      }
+    end,
+  }
+  local db_helper = setmetatable({ }, { __index = Db })
+  db_helper:install_utc_session(fake_pool)
+  local session = fake_pool._cls({ })
+  eq(session:connect(), true, 'db: wrapped connect ok')
+  local qrows, qerr = session:query('SELECT 1')
+  check(qrows == nil and qerr == err4031, 'db: session 4031 error passed through')
+  eq(session.state, false, 'db: session 4031 marks state false')
+  eq(session.noretry, true, 'db: session 4031 marks noretry true')
+  session.state, session.noretry = true, nil
+  local erows, eerr = session:execute('SELECT ?', 1)
+  check(erows == nil and eerr == err4031, 'db: session execute 4031 error passed through')
+  eq(session.state, false, 'db: session execute 4031 marks state false')
+  eq(session.noretry, true, 'db: session execute 4031 marks noretry true')
+
+  -- query/execute: 4031 后丢弃旧连接并重试成功
+  local calls = 0
+  local retry_pool = {
+    max = 2,
+    query = function ()
+      calls = calls + 1
+      if calls == 1 then
+        return nil, err4031
+      end
+      return { { ok = 1 } }
+    end,
+    execute = function ()
+      calls = calls + 1
+      if calls == 1 then
+        return nil, err4031
+      end
+      return { { ok = 1 } }
+    end,
+  }
+  local db = setmetatable({ _pool = retry_pool }, { __index = Db })
+  local rows = db:query('SELECT 1')
+  eq(rows[1].ok, 1, 'db: query retries after 4031')
+  eq(calls, 2, 'db: query retry calls')
+  calls = 0
+  local erows2 = db:execute('SELECT ?', 1)
+  eq(erows2[1].ok, 1, 'db: execute retries after 4031')
+  eq(calls, 2, 'db: execute retry calls')
+
+  -- 重试耗尽 / 非 4031 不重试
+  local fail_calls = 0
+  local fail_db = setmetatable({
+    _pool = {
+      max = 1,
+      query = function ()
+        fail_calls = fail_calls + 1
+        return nil, err4031
+      end,
+    },
+  }, { __index = Db })
+  local frows, ferr = fail_db:query('SELECT 1')
+  check(frows == nil and ferr == err4031, 'db: 4031 returned after retries exhausted')
+  eq(fail_calls, 2, 'db: 4031 attempts bounded by pool max')
+
+  local other_calls = 0
+  local other_db = setmetatable({
+    _pool = {
+      max = 4,
+      query = function ()
+        other_calls = other_calls + 1
+        return nil, '{"errcode":"1062","sqlstate":"23000","severity":"ERROR","info":"dup"}'
+      end,
+    },
+  }, { __index = Db })
+  local orows, oerr = other_db:query('SELECT 1')
+  check(orows == nil and oerr ~= nil, 'db: non-4031 error returned')
+  eq(other_calls, 1, 'db: non-4031 error not retried')
+  eq(other_db:is_duplicate_error('{"errcode":"1062","info":"dup"}'), true, 'db: duplicate error 1062')
+  eq(other_db:is_duplicate_error(err4031), false, 'db: 4031 is not duplicate error')
+  eq(other_db:is_duplicate_error('plain error'), false, 'db: plain error is not duplicate error')
+
+  -- transaction: BEGIN 前 4031 可重试; 已进入回调后不自动重试
+  local tx_calls = 0
+  local entered_fn = false
+  local tx_db = setmetatable({
+    _pool = {
+      max = 2,
+      transaction = function (_, fn)
+        tx_calls = tx_calls + 1
+        if tx_calls == 1 then
+          return nil, err4031
+        end
+        local tx = { commit = function () return true end }
+        local ok, err = pcall(fn, tx)
+        if not ok then
+          return nil, err
+        end
+        return true
+      end,
+    },
+  }, { __index = Db })
+  local tx_ok, tx_err = tx_db:transaction(function ()
+    entered_fn = true
+  end)
+  eq(tx_ok, false, 'db: transaction without commit returns false')
+  check(tx_err ~= nil, 'db: transaction without commit message')
+  eq(tx_calls, 2, 'db: transaction retried after BEGIN-stage 4031')
+  check(entered_fn == true, 'db: transaction callback ran after retry')
+
+  local fn_calls = 0
+  local fn_tx_calls = 0
+  local fn_db = setmetatable({
+    _pool = {
+      max = 2,
+      transaction = function (_, fn)
+        fn_tx_calls = fn_tx_calls + 1
+        local tx = { commit = function () return true end }
+        local ok, err = pcall(fn, tx)
+        if not ok then
+          return nil, err
+        end
+        return nil, err4031
+      end,
+    },
+  }, { __index = Db })
+  local fn_ok, fn_err = fn_db:transaction(function ()
+    fn_calls = fn_calls + 1
+  end)
+  check(fn_ok == nil and fn_err == err4031, 'db: transaction error after fn entered returned')
+  eq(fn_tx_calls, 1, 'db: transaction not retried after fn entered')
+  eq(fn_calls, 1, 'db: transaction fn called once')
+end
+
 print(string.format('admin_test: %d passed, %d failed', passed, failed))
 if not _G.__LULA_ADMIN_TEST_EMBEDDED then
   os.exit(failed > 0 and 1 or 0)
