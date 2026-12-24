@@ -2536,6 +2536,76 @@ do
 end
 
 do
+  -- DashboardService: lula 并发执行与错误处理
+  local DashboardService = require "admin.service.dashboard"
+  local lula = require "lula"
+  local active, max_active = 0, 0
+  local function slow(value, err)
+    return function ()
+      active = active + 1
+      if active > max_active then
+        max_active = active
+      end
+      lula.sleep(2)
+      active = active - 1
+      return value, err
+    end
+  end
+  local today = os.date('!%Y-%m-%d')
+  local svc = DashboardService({
+    user = { count = slow(5), count_enabled = slow(4) },
+    rbac = { count_roles = slow(2) },
+    log = {
+      login_stats_today = slow({ ok_count = '3', fail_count = '1' }),
+      login_stats_daily = slow({ { day = today, ok_count = 2, fail_count = 1 } }),
+      recent_logins = slow({
+        { id = 1, username = 'admin', ip = '127.0.0.1', result = 1, reason = 'ok', created_at = 'x' },
+      }),
+    },
+    setting = {
+      all = slow({ { lula_key = 'site_name', lula_value = 'Demo' } }),
+    },
+  })
+  local res = svc:stats({ id = 1 })
+  eq(res.code, 200, 'dashboard parallel stats ok')
+  eq(res.data.user_total, 5, 'dashboard parallel user_total')
+  eq(res.data.user_enabled, 4, 'dashboard parallel user_enabled')
+  eq(res.data.role_total, 2, 'dashboard parallel role_total')
+  eq(res.data.today_ok, 3, 'dashboard parallel today_ok')
+  eq(res.data.site_name, 'Demo', 'dashboard parallel site_name')
+  eq(res.data.announcement, '', 'dashboard parallel default announcement')
+  check(max_active >= 2, 'dashboard parallel queries overlap (max_active=' .. tostring(max_active) .. ')')
+
+  local err_svc = DashboardService({
+    user = {
+      count = function () return nil, 'db down' end,
+      count_enabled = function () return 4 end,
+    },
+    rbac = { count_roles = function () return 2 end },
+    log = {
+      login_stats_today = function () return { ok_count = 0, fail_count = 0 } end,
+      login_stats_daily = function () return { } end,
+      recent_logins = function () return { } end,
+    },
+  })
+  eq(err_svc:stats({ id = 1 }).code, 500, 'dashboard parallel query error -> 500')
+
+  local throw_svc = DashboardService({
+    user = {
+      count = function () error('boom') end,
+      count_enabled = function () return 4 end,
+    },
+    rbac = { count_roles = function () return 2 end },
+    log = {
+      login_stats_today = function () return { ok_count = 0, fail_count = 0 } end,
+      login_stats_daily = function () return { } end,
+      recent_logins = function () return { } end,
+    },
+  })
+  eq(throw_svc:stats({ id = 1 }).code, 500, 'dashboard parallel query throw -> 500')
+end
+
+do
   -- 系统管理路由注册检查
   local deps, calls, results = make_api_deps()
   deps.settings = {
