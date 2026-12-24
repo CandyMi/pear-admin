@@ -36,7 +36,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 -- ----------------------------------------------------------------------------
 -- 系统元数据 (初始化标记等)
 --   initialized_at 唯一键: 初始化时在同一事务内 INSERT 该 key 作为跨进程互斥,
---   插入成功(影响行数=1)才继续创建 super_admin 账号; 唯一键冲突即已初始化/进行中.
+--   插入成功(影响行数=1)才继续创建系统管理员账号; 唯一键冲突即已初始化/进行中.
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `lula_admin_meta` (
   `lula_key` VARCHAR(64) NOT NULL,
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS `lula_admin_user` (
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `lula_admin_role` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `code` VARCHAR(64) NOT NULL COMMENT '角色编码, 如 super_admin / operator',
+  `code` VARCHAR(64) NOT NULL COMMENT '角色稳定标识 (程序引用键, 创建后不可修改), 如 admin / operator',
   `name` VARCHAR(64) NOT NULL COMMENT '角色名称',
   `is_super` TINYINT NOT NULL DEFAULT 0 COMMENT '1=超级管理员 (拥有全部权限)',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '1=启用 0=禁用',
@@ -273,10 +273,11 @@ SET FOREIGN_KEY_CHECKS = 1;
 --          VALUES ('initialized_at', UTC_TIMESTAMP(3));   -- 唯一键冲突 => 已初始化/并发初始化, 回滚并返回 409
 --        执行 sql/seed.sql (内置角色 / 菜单权限 / 角色授权 / 系统设置; 同一事务内, 失败回滚)
 --        INSERT INTO lula_admin_user (username, password_hash, nickname, status) ...;
---        INSERT INTO lula_admin_user_role (user_id, role_id) VALUES (LAST_INSERT_ID(), 1);
+--        INSERT INTO lula_admin_user_role (user_id, role_id)
+--          SELECT LAST_INSERT_ID(), id FROM lula_admin_role WHERE code = 'admin';
 --        COMMIT;
 --      任何步骤失败必须 ROLLBACK; 由主键唯一性保证多进程只会有一个成功.
---   3) 初始化时创建的用户绑定 super_admin 角色 (种子 id=1, 由 sql/seed.sql 在绑定前写入).
+--   3) 初始化时创建的用户绑定系统管理员角色 (code=admin, 由 sql/seed.sql 在绑定前写入).
 --   4) password_hash 格式:
 --      pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>
 --      (salt = crypto.randomkey_ex(16, true); hash = crypto.pbkdf2('sha256', password, salt, 120000, true))

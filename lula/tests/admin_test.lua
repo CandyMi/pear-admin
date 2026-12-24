@@ -830,13 +830,13 @@ do
   -- me
   local me = svc8:me({
     id = 1, username = 'admin', nickname = '管理员', avatar = '/a.png', email = 'a@b.c',
-    roles = { { id = 1, code = 'super_admin', name = '超级管理员' } },
+    roles = { { id = 1, code = 'admin', name = '超级管理员' } },
     permissions = { 'p1', 'p2' },
     is_super = true,
   })
   eq(me.code, 200, 'me code')
   eq(me.data.user.id, 1, 'me user id')
-  eq(me.data.user.roles[1].code, 'super_admin', 'me role code')
+  eq(me.data.user.roles[1].code, 'admin', 'me role code')
   eq(#me.data.user.permissions, 2, 'me permissions')
   eq(me.data.user.permissions[2], 'p2', 'me permission value')
   eq(me.data.user.is_super, true, 'me is_super')
@@ -908,12 +908,12 @@ do
   state.renew_error = nil
 
   -- authenticate super
-  state.roles = { { id = 1, code = 'super_admin', name = '超管', is_super = 1 } }
+  state.roles = { { id = 1, code = 'admin', name = '超管', is_super = 1 } }
   local super = session:authenticate('good')
   check(super ~= nil and super.is_super == true, 'authenticate super flag')
   eq(super.permission_set['p:all1'], true, 'authenticate super permission set')
   eq(#super.permissions, 2, 'authenticate super permissions')
-  eq(super.roles[1].code, 'super_admin', 'authenticate role')
+  eq(super.roles[1].code, 'admin', 'authenticate role')
 
   -- authenticate normal
   state.roles = nil
@@ -1592,7 +1592,7 @@ local function new_fake_db()
       return { }
     end
     if sql:find('lula_admin_user_role', 1, true) and sql:find('is_super', 1, true) then
-      return { { id = 1, code = 'super_admin', name = '超管', is_super = 1 } }
+      return { { id = 1, code = 'admin', name = '超管', is_super = 1 } }
     end
     if sql:find('lula_admin_role_permission', 1, true) then
       return { { code = 'perm:user' } }
@@ -2052,7 +2052,7 @@ do
     end,
     roles_by_user = function (_, id)
       if id == 1 then
-        return { { id = 1, code = 'super_admin', name = '超管', is_super = 1 } }
+        return { { id = 1, code = 'admin', name = '超管', is_super = 1 } }
       end
       return { }
     end,
@@ -2068,7 +2068,7 @@ do
   local rbac_repo = {
     list_roles = function ()
       return {
-        { id = 1, code = 'super_admin', name = '超管', is_super = 1, status = 1 },
+        { id = 1, code = 'admin', name = '超管', is_super = 1, status = 1 },
         { id = 2, code = 'operator', name = '操作员', is_super = 0, status = 1 },
       }
     end,
@@ -2136,7 +2136,7 @@ do
   local rbac = {
     find_role = function (_, id)
       if id == 1 then
-        return { { id = 1, code = 'super_admin', name = '超管', is_super = 1, status = 1 } }
+        return { { id = 1, code = 'admin', name = '超管', is_super = 1, status = 1 } }
       end
       if id == 2 then
         return { { id = 2, code = 'operator', name = '操作员', is_super = 0, status = 1 } }

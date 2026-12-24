@@ -6,7 +6,7 @@
 --   init_admin(input) → Result  初始化管理员账号 + 内置种子数据 (原子事务 + 唯一键互斥)
 -- 安全要点:
 --   - 同一事务内先 INSERT lula_admin_meta('initialized_at') 依赖主键唯一性 (冲突 1062 → 409),
---     再执行种子数据 (sql/seed.sql: 角色/权限/角色授权/系统设置), 然后建用户 + 绑定 super_admin(role_id=1),
+--     再执行种子数据 (sql/seed.sql: 角色/权限/角色授权/系统设置), 然后建用户 + 绑定系统管理员角色 (code=admin),
 --     显式 commit; 任一步骤失败回滚, 不泄漏 SQL 细节
 -- 用法: local Bootstrap = require "admin.auth.bootstrap"; local bootstrap = Bootstrap({ ... })
 
@@ -105,7 +105,7 @@ function Bootstrap:init_admin(input)
     end
 
     -- 内置种子数据 (角色 / 菜单权限 / 角色授权 / 系统设置): 与管理员创建同一事务,
-    -- 须先于 bind_super_admin 执行 (super_admin 角色 id=1 由种子写入)
+    -- 须先于 bind_super_admin 执行 (系统管理员角色由种子写入)
     local sret, serr = self.seed:run(tx)
     if not sret then
       Logger.error('init.seed', serr)

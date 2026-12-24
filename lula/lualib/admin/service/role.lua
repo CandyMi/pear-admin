@@ -3,7 +3,7 @@
 -- 依赖注入: RoleService({ db = <Db>, rbac = <Repo.RBAC>, log = <Repo.Log> })
 -- 覆盖: 角色列表 / 新增 / 编辑 / 删除 / 分配权限。
 -- 安全要点:
---   - super_admin 角色 (is_super=1) 不允许删除/禁用/取消超管标记
+--   - 系统管理员角色 (is_super=1) 不允许删除/禁用/取消超管标记
 --   - 仅超级管理员可设置 is_super
 --   - 仍有用户关联的角色不允许删除
 --   - 非超管分配权限时只能操作自身已有权限范围内的权限
@@ -19,7 +19,7 @@ local class = require "class"
 
 local type, tonumber, tostring = type, tonumber, tostring
 
-local CODE_PATTERN = '^[A-Za-z][A-Za-z0-9_:.-]*$'
+local CODE_PATTERN = '^[a-z][a-z0-9_]*$'
 local HOME_PERM_CODE = 'menu:home'
 
 ---@class Lua.Admin.Services.RoleDeps
@@ -103,7 +103,7 @@ function RoleService:_parse_fields(input, is_create)
   if is_create then
     code = Validate.str(input.code, 64)
     if not code or code == '' or #code < 2 or not code:match(CODE_PATTERN) then
-      return nil, '角色编码需以字母开头，仅含字母/数字/_-:.，长度 2-64'
+      return nil, '角色标识需以小写字母开头，仅含小写字母/数字/下划线，长度 2-64'
     end
   end
   local name = Validate.str(input.name, 64)
@@ -161,7 +161,7 @@ function RoleService:create(user_ctx, input, meta)
     fields.sort, fields.remark)
   if not ret then
     if self.db:is_duplicate_error(err) then
-      return Result.fail(409, '角色编码已存在')
+      return Result.fail(409, '角色标识已存在')
     end
     Logger.error('role.create', err)
     return Result.fail(500, '服务器内部错误')
@@ -181,7 +181,7 @@ function RoleService:create(user_ctx, input, meta)
   return Result.ok({ id = role_id })
 end
 
----comment 编辑角色 (编码不可改)
+---comment 编辑角色 (角色标识不可改)
 ---@param user_ctx table
 ---@param input table
 ---@param meta table?
@@ -215,12 +215,10 @@ function RoleService:update(user_ctx, input, meta)
       return Result.fail(403, '不能修改超级管理员角色')
     end
   end
-  -- super_admin 角色必须保持超管且启用, 防止自锁
-  if role.code == 'super_admin' or tonumber(role.is_super) == 1 then
+  -- 系统管理员角色 (is_super=1) 必须保持超管且启用, 防止自锁
+  if tonumber(role.is_super) == 1 then
     fields.is_super = 1
-    if role.code == 'super_admin' then
-      fields.status = 1
-    end
+    fields.status = 1
   end
 
   local ret, uerr = self.rbac:update_role(id, fields.name, fields.is_super, fields.status,
@@ -254,7 +252,7 @@ function RoleService:remove(user_ctx, input, meta)
   if not role then
     return Result.fail(404, '角色不存在')
   end
-  if role.code == 'super_admin' or tonumber(role.is_super) == 1 then
+  if tonumber(role.is_super) == 1 then
     return Result.fail(400, '不能删除超级管理员角色')
   end
   local cnt, cerr = self.rbac:user_count_by_role(id)

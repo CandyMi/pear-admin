@@ -7,7 +7,7 @@
 -- 已上线库的增量权限/菜单/授权变更写入 sql/migrations/<版本>_<描述>.sql (不要修改本文件已发布内容)。
 
 INSERT INTO `lula_admin_role` (`id`, `code`, `name`, `is_super`, `status`, `sort`, `remark`) VALUES
-  (1, 'super_admin', '超级管理员', 1, 1, 0, '拥有全部权限, 不受权限码限制'),
+  (1, 'admin', '超级管理员', 1, 1, 0, '拥有全部权限, 不受权限码限制'),
   (2, 'operator', '操作员', 0, 1, 10, '示例角色: 通用首页 + 个人资料访问权限, 无管理统计与系统管理权限')
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `remark` = VALUES(`remark`), `is_super` = VALUES(`is_super`);
 
@@ -69,15 +69,6 @@ ON DUPLICATE KEY UPDATE
   `http_method` = VALUES(`http_method`), `api_path` = VALUES(`api_path`), `sort` = VALUES(`sort`),
   `visible` = VALUES(`visible`), `status` = VALUES(`status`);
 
--- 清理历史演示菜单/权限 (分析页/工作台/列表页面/扩展组件等演示页已下线; 删除权限时
--- 角色-权限关联由外键 ON DELETE CASCADE 同步清理, 重复执行 SQL 也不会残留)
-DELETE FROM `lula_admin_permission` WHERE `code` IN (
-  'menu:workspace:analysis', 'menu:workspace:console',
-  'menu:listing', 'menu:listing:table',
-  'menu:component', 'menu:component:admin', 'menu:component:grid',
-  'menu:component:toast', 'menu:component:nprogress'
-);
-
 -- 内置首页权限: 所有角色自动拥有且不可取消 (新建角色由 RoleService 自动绑定)
 INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`)
   SELECT r.`id`, p.`id`
@@ -87,16 +78,19 @@ ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
 
 -- 超级管理员: 绑定全部权限 (is_super=1 时业务层直接放行, 绑定用于后台展示与审计)
 INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`)
-  SELECT 1, `id` FROM `lula_admin_permission`
+  SELECT r.`id`, p.`id`
+    FROM `lula_admin_role` r
+    CROSS JOIN `lula_admin_permission` p
+   WHERE r.`code` = 'admin'
 ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
 
 -- 示例操作员: 通用首页 + 个人资料访问权限 (无管理统计/系统管理权限)
--- 清理历史演示绑定与空目录/仪表盘绑定 (演示权限行已在上方删除并级联清理),
--- 保证脚本重跑后权限种子一致
-DELETE FROM `lula_admin_role_permission`
- WHERE `role_id` = 2 AND `permission_id` IN (1, 12);
-INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`) VALUES
-  (2, 3), (2, 5555), (2, 555501), (2, 555502), (2, 555503)
+INSERT INTO `lula_admin_role_permission` (`role_id`, `permission_id`)
+  SELECT r.`id`, p.`id`
+    FROM `lula_admin_role` r
+    JOIN `lula_admin_permission` p
+      ON p.`code` IN ('menu:home', 'menu:profile', 'profile:view', 'profile:update', 'profile:password')
+   WHERE r.`code` = 'operator'
 ON DUPLICATE KEY UPDATE `role_id` = `lula_admin_role_permission`.`role_id`;
 
 -- ----------------------------------------------------------------------------

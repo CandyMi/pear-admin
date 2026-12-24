@@ -12,7 +12,8 @@ local tostring = tostring
 
 local SQL = {
   insert = "INSERT INTO lula_admin_user (username, password_hash, nickname, email, avatar, status) VALUES (?, ?, ?, ?, ?, ?)",
-  bind_super = "INSERT INTO lula_admin_user_role (user_id, role_id) VALUES (?, 1)",
+  bind_super = [[INSERT INTO lula_admin_user_role (user_id, role_id)
+  SELECT ?, id FROM lula_admin_role WHERE code = 'admin']],
   by_username = 'SELECT id, username, password_hash, status FROM lula_admin_user WHERE username = ? LIMIT 1',
   by_id = [[SELECT id, username, nickname, avatar, email, status, last_login_at, last_login_ip, created_at
   FROM lula_admin_user WHERE id = ? LIMIT 1]],
@@ -62,7 +63,7 @@ function User:create(tx, username, password_hash, nickname, email, avatar, statu
     status == nil and 1 or status)
 end
 
----comment 事务内将账号绑定到 super_admin 角色 (role_id=1)
+---comment 事务内将账号绑定到系统管理员角色 (按角色标识 admin 查找)
 ---@param tx table @事务会话
 ---@param user_id integer
 ---@return table? result, string? err

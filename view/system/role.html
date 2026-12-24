@@ -63,7 +63,7 @@
 				cellMinWidth: 80,
 				cols: [[
 					{ field: 'id', title: 'ID', width: 70, sort: true, align: 'center' },
-					{ field: 'code', title: '角色编码', minWidth: 140, align: 'center' },
+					{ field: 'code', title: '角色标识', minWidth: 140, align: 'center' },
 					{ field: 'name', title: '角色名称', minWidth: 140, align: 'center' },
 					{
 						field: 'is_super', title: '超管', width: 80, align: 'center', templet: function (d) {
@@ -109,9 +109,9 @@
 		function openRoleForm(row) {
 			var isEdit = !!row;
 			var html = '<div class="pear-form-box"><form class="layui-form" onsubmit="return false;">';
-			html += '<div class="layui-form-item"><label class="layui-form-label">角色编码</label><div class="layui-input-block">' +
+			html += '<div class="layui-form-item"><label class="layui-form-label">角色标识</label><div class="layui-input-block">' +
 				'<input type="text" name="code" class="layui-input" value="' + (isEdit ? util.escape(row.code) : '') + '"' +
-				(isEdit ? ' disabled' : ' placeholder="如 operator，字母开头，创建后不可修改"') + '></div></div>';
+				(isEdit ? ' disabled' : ' placeholder="如 auditor，小写字母开头，创建后不可修改"') + '></div></div>';
 			html += '<div class="layui-form-item"><label class="layui-form-label">角色名称</label><div class="layui-input-block">' +
 				'<input type="text" name="name" class="layui-input" maxlength="64" value="' + (isEdit ? util.escape(row.name || '') : '') + '" placeholder="显示名称"></div></div>';
 			html += '<div class="layui-form-item"><label class="layui-form-label">状态</label><div class="layui-input-block"><select name="status">' +
@@ -151,7 +151,7 @@
 					if (!isEdit) {
 						payload.code = $.trim($layero.find('[name="code"]').val());
 						if (!payload.code) {
-							popup.warning('请输入角色编码');
+							popup.warning('请输入角色标识');
 							return;
 						}
 					}
