@@ -2,7 +2,7 @@
 --
 --   GET  /api/admin/init        初始化状态 (无需登录)
 --   POST /api/admin/init        初始化管理员 (initToken + username + password)
---   GET  /api/admin/login-init  生成登录 Challenge (nonce + 图形验证码 + state Cookie)
+--   GET  /api/admin/login-init  生成登录 Challenge (nonce + 图形验证码 + state Cookie; 可选 ?nonce=旧nonce 作废旧 challenge)
 --   POST /api/admin/login       登录 (username + password + nonce + captcha + state Cookie)
 --   POST /api/admin/logout      注销 (幂等, 无需登录)
 --   GET  /api/admin/me          当前用户信息 (需登录)
@@ -58,9 +58,12 @@ function Api.register(server, deps)
     Response.send_result(res, bootstrap:init_admin(body))
   end)
 
-  --MARK: API — 登录 Challenge
+  --MARK: API — 登录 Challenge (可选 nonce=旧 nonce, 主动刷新验证码时作废旧 challenge)
   Router.json(server, '/api/admin/login-init', { 'GET' }, function (req, res)
-    Response.send_result(res, auth:login_init())
+    local query = Request.query(req)
+    Response.send_result(res, auth:login_init({
+      prev_nonce = query.nonce,
+    }))
   end)
 
   --MARK: API — 登录

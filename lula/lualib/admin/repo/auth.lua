@@ -12,6 +12,7 @@ local SQL = {
   challenge_cleanup = 'DELETE FROM lula_admin_login_challenge WHERE expires_at < UTC_TIMESTAMP(3)',
   challenge_insert = 'INSERT INTO lula_admin_login_challenge (lula_nonce, lula_state_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? SECOND))',
   challenge_consume = 'UPDATE lula_admin_login_challenge SET used_at = UTC_TIMESTAMP(3) WHERE lula_nonce = ? AND lula_state_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3)',
+  challenge_delete = 'DELETE FROM lula_admin_login_challenge WHERE lula_nonce = ?',
   challenge_state_select = 'SELECT lula_state_hash FROM lula_admin_login_challenge WHERE lula_nonce = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3) LIMIT 1',
 
   -- 会话 (鉴权 JOIN 账号, 要求会话未撤销未过期且账号启用)
@@ -67,6 +68,13 @@ end
 ---@return table? rows, string? err
 function Auth:find_challenge_state(nonce)
   return self.db:query(SQL.challenge_state_select, nonce)
+end
+
+---comment 删除指定 challenge (主动刷新验证码时作废旧记录)
+---@param nonce string
+---@return table? result, string? err
+function Auth:delete_challenge(nonce)
+  return self.db:execute(SQL.challenge_delete, nonce)
 end
 
 ---comment 原子消费 challenge (affected_rows=1 表示成功)

@@ -310,6 +310,12 @@ do
     'auth repo: challenge state select sql')
   local consumed = repo2:consume_challenge('n1', 's1')
   eq(consumed.affected_rows, 1, 'auth repo: consume affected rows')
+  repo2:delete_challenge('n-old')
+  local last_sql = sqls[#sqls]
+  check(last_sql.sql:find('DELETE FROM lula_admin_login_challenge', 1, true) ~= nil
+    and last_sql.sql:find('lula_nonce = ?', 1, true) ~= nil,
+    'auth repo: delete challenge sql')
+  eq(last_sql.args[1], 'n-old', 'auth repo: delete challenge nonce arg')
 end
 
 -- ── 4. 菜单构建 ─────────────────────────────────────────────────────────
@@ -527,6 +533,8 @@ local function make_auth_env(opt)
     challenge_created = nil,
     challenge_consumed = 0,
     challenge_state_queries = 0,
+    challenge_deleted = 0,
+    deleted_nonce = nil,
     consumed = nil,
     sessions_created = nil,
     touch_login = nil,
@@ -576,6 +584,14 @@ local function make_auth_env(opt)
         return nil, 'db fail'
       end
       return { affected_rows = opt.challenge_affected == nil and 1 or opt.challenge_affected }
+    end,
+    delete_challenge = function (_, nonce)
+      state.challenge_deleted = state.challenge_deleted + 1
+      state.deleted_nonce = nonce
+      if opt.delete_challenge_fail then
+        return nil, 'db fail'
+      end
+      return { affected_rows = 1 }
     end,
     create_session = function (_, sid_hash, user_id, ip, user_agent, ttl)
       state.sessions_created = {
@@ -657,6 +673,22 @@ do
   svc_cleanup._challenge_cleanup_at = os.time() - 61
   eq(svc_cleanup:login_init().code, 200, 'login_init cleanup throttle expired call')
   eq(st_cleanup.cleanup_called, 2, 'login_init cleanup after interval')
+
+  -- login_init 刷新验证码: 传旧 nonce 时作废旧 challenge (先建新再删旧; 非法 nonce 不删除; 删除失败不影响刷新)
+  local old_nonce = string.rep('a', 64)
+  local svc_del, st_del = make_auth_env({ })
+  eq(svc_del:login_init({ prev_nonce = old_nonce }).code, 200, 'login_init refresh code')
+  eq(st_del.challenge_deleted, 1, 'login_init refresh deletes old challenge')
+  eq(st_del.deleted_nonce, old_nonce, 'login_init refresh deleted nonce')
+  local svc_del_bad, st_del_bad = make_auth_env({ })
+  eq(svc_del_bad:login_init({ prev_nonce = 'not-a-valid-nonce' }).code, 200, 'login_init invalid prev_nonce ok')
+  eq(st_del_bad.challenge_deleted, 0, 'login_init invalid prev_nonce skipped')
+  local svc_del_fail, st_del_fail = make_auth_env({ create_challenge_fail = true })
+  eq(svc_del_fail:login_init({ prev_nonce = old_nonce }).code, 500, 'login_init refresh create fail -> 500')
+  eq(st_del_fail.challenge_deleted, 0, 'login_init refresh create fail keeps old challenge')
+  local svc_del_err, st_del_err = make_auth_env({ delete_challenge_fail = true })
+  eq(svc_del_err:login_init({ prev_nonce = old_nonce }).code, 200, 'login_init delete fail still ok')
+  eq(st_del_err.challenge_deleted, 1, 'login_init delete fail attempted')
 
   -- login success
   local user = { id = 7, username = 'alice', password_hash = 'good:pw', status = 1 }

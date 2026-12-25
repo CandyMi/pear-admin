@@ -6,6 +6,7 @@
 --
 -- 安全要点:
 --   - login challenge: nonce + 浏览器绑定 state Cookie, 原子 UPDATE used_at 占位 (affected_rows=1)
+--   - 主动刷新验证码时传旧 nonce 作废旧 challenge (删除失败只记日志, 过期清理兜底)
 --   - 图形验证码: 验证码摘要与 state 绑定写入现有 lula_state_hash (sha256(state:验证码), 无需改表),
 --     一次性校验; 校验失败同样消费 challenge, 前端重新 login-init
 --   - 用户不存在也执行 dummy PBKDF2, 降低账号枚举的时序差异
@@ -91,8 +92,11 @@ function Service:_login_log(user_id, username, ip, user_agent, result, reason)
 end
 
 ---comment 生成一次性登录 Challenge (nonce + 浏览器绑定 state + 图形验证码)
+---@param opt? table @{ prev_nonce?: string } 可选: 旧 nonce 用于作废旧 challenge
 ---@return table @Result
-function Service:login_init()
+function Service:login_init(opt)
+  opt = type(opt) == 'table' and opt or { }
+
   local initialized, ierr = self:_is_initialized()
   if initialized == nil then
     Logger.error('login_init', ierr)
@@ -141,6 +145,15 @@ function Service:login_init()
   if not ret then
     Logger.error('login_init.insert', err)
     return Result.fail(500, '服务器内部错误')
+  end
+
+  -- 主动刷新验证码时作废旧 challenge (先建新再删旧; 删除失败只记日志, 不影响本次刷新; 过期清理兜底)
+  local prev_nonce = type(opt.prev_nonce) == 'string' and opt.prev_nonce or ''
+  if #prev_nonce == 64 and prev_nonce:match('^%x+$') ~= nil then
+    local _, derr = self.auth:delete_challenge(prev_nonce)
+    if derr then
+      Logger.error('login_init.delete_challenge', derr)
+    end
   end
 
   local data = { nonce = nonce, captcha_enabled = captcha_enabled }

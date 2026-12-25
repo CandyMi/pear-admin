@@ -98,8 +98,34 @@
 			var noncePromise = null;
 			// 登录 challenge 复用: 同标签页刷新时复用未过期 nonce 与验证码图片, 避免每次刷新都调用 login-init
 			var NONCE_KEY = 'lula-admin:login-nonce';
+			var REFRESH_AT_KEY = 'lula-admin:captcha-refresh-at'; // 手动刷新验证码时间戳 (页面刷新后仍保留节流)
 			var NONCE_TTL = 295 * 1000;       // 服务端 challenge TTL 为 300s, 留出少量余量
 			var NONCE_MIN_LEFT = 30 * 1000;   // 剩余有效期不足 30s 不复用
+			var MANUAL_REFRESH_INTERVAL = 2000; // 手动点击刷新验证码的最小间隔 (防连点)
+			var lastManualRefreshAt = 0;
+
+			// 读取上次手动刷新时间 (sessionStorage 不可用或值非法/超前后退时返回 0)
+			function readLastManualRefreshAt() {
+				try {
+					var raw = window.sessionStorage.getItem(REFRESH_AT_KEY);
+					var ts = raw ? parseInt(raw, 10) : 0;
+					if (!ts || isNaN(ts) || ts < 0 || ts > Date.now()) {
+						return 0;
+					}
+					return ts;
+				} catch (e) {
+					return 0;
+				}
+			}
+
+			function saveLastManualRefreshAt(ts) {
+				lastManualRefreshAt = ts;
+				try {
+					window.sessionStorage.setItem(REFRESH_AT_KEY, String(ts));
+				} catch (e) {}
+			}
+
+			lastManualRefreshAt = readLastManualRefreshAt();
 
 			// 读取缓存的 nonce 与验证码图片 (sessionStorage 不可用/内容非法/旧版本缓存无 captchaEnabled 时返回 null, 回退为重新 login-init)
 			function readCachedNonce() {
@@ -208,8 +234,8 @@
 				}
 			}
 
-			// force 为真时忽略本地缓存, 强制重新 login-init (刷新 state Cookie、nonce 与验证码)
-			function loadNonce(force) {
+			// force 为真时忽略本地缓存, 强制重新 login-init (刷新 state Cookie、nonce 与验证码); 携带旧 nonce 以作废旧 challenge
+			function loadNonce(force, prevNonce) {
 				if (!force) {
 					var cached = readCachedNonce();
 					if (cached) {
@@ -221,9 +247,10 @@
 				if (noncePromise) {
 					return noncePromise;
 				}
+				var oldNonce = prevNonce || nonce;
 				clearCachedNonce();
 				setCaptchaLoading(true);
-				noncePromise = auth.loginInit().then(function (data) {
+				noncePromise = auth.loginInit(oldNonce).then(function (data) {
 					nonce = data && data.nonce ? data.nonce : '';
 					// 后端显式返回 captcha_enabled; 旧后端无该字段时不缓存 nonce, 下次刷新重新获取
 					var captchaEnabled = !(data && data.captcha_enabled === false);
@@ -252,8 +279,19 @@
 			}
 
 			// 刷新验证码 (同时刷新 challenge/state Cookie); focus 为真时聚焦验证码输入框
-			function refreshCaptcha(focus) {
-				return loadNonce(true).then(function () {
+			// manual 为真时按 MANUAL_REFRESH_INTERVAL 节流; 登录失败后的自动刷新不受节流影响
+			function refreshCaptcha(focus, manual, prevNonce) {
+				if (manual) {
+					var now = Date.now();
+					lastManualRefreshAt = readLastManualRefreshAt() || lastManualRefreshAt;
+					var elapsed = now - lastManualRefreshAt;
+					if (elapsed >= 0 && elapsed < MANUAL_REFRESH_INTERVAL) {
+						popup.warning('验证码刷新过于频繁，请稍后再试');
+						return Promise.resolve();
+					}
+					saveLastManualRefreshAt(now);
+				}
+				return loadNonce(true, prevNonce).then(function () {
 					if (focus && captchaRequired) {
 						$captchaInput.focus();
 					}
@@ -292,11 +330,12 @@
 
 			// 登录提交: 验证码/challenge 一次性消费, 失败后自动刷新验证码 (不再自动重试, 验证码需重新输入)
 			function submitLogin(username, password, captcha) {
+				var usedNonce = nonce;
 				setLoading(true);
 				auth.login({
 					username: username,
 					password: password,
-					nonce: nonce,
+					nonce: usedNonce,
 					captcha: captcha
 				}).then(function () {
 					clearCachedNonce();
@@ -318,22 +357,22 @@
 					} else {
 						popup.failure((err && err.msg) || '登录失败');
 					}
-					refreshCaptcha(true);
+					refreshCaptcha(true, false, usedNonce);
 				});
 			}
 
-			// 点击/键盘触发验证码刷新
+			// 点击/键盘触发验证码刷新 (手动刷新节流在 refreshCaptcha 内处理)
 			$captchaBox.on('click', function () {
 				if ($btn.prop('disabled')) {
 					return;
 				}
-				refreshCaptcha(true);
+				refreshCaptcha(true, true);
 			});
 			$captchaBox.on('keydown', function (e) {
 				if (e.keyCode === 13 || e.keyCode === 32) {
 					e.preventDefault();
 					if (!$btn.prop('disabled')) {
-						refreshCaptcha(true);
+						refreshCaptcha(true, true);
 					}
 				}
 			});

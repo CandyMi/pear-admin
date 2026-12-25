@@ -124,7 +124,7 @@ cd /srv/lula-admin
 - 显式参数 > 环境变量 > 按标志文件向上探测（runtime 骨架标志 `lualib/ccompatible.lua` + `scripts/`；admin 源码标志 `lualib/admin/init.lua` + `lualib/admin/cli.lua`；前端源标志 `index.html` + `component/`）。
 - 常用环境变量：`LULA_ADMIN_RUNTIME`（runtime 目录，兼容旧名 `LULA_ADMIN_APP_DIR`）、`LULA_ADMIN_SRC`（admin 源码根）、`LULA_ADMIN_WEB_SRC` / `LULA_ADMIN_WEB_DST`（前端同步源/目标）。Windows 可用 `set LULA_ADMIN_RUNTIME=...` / PowerShell `$env:LULA_ADMIN_RUNTIME=...`。
 - 其他运行配置环境变量：`LULA_ADMIN_CONFIG`、`LULA_ADMIN_HTTP_HOST/PORT`、`LULA_ADMIN_HTTP_TIMING`、`LULA_ADMIN_TIMING_ORIGINS`、`LULA_ADMIN_DB_*`、`LULA_ADMIN_SESSION_TTL`、`LULA_ADMIN_INIT_TOKEN`、`LULA_ADMIN_CORS_ORIGINS`、`LULA_ADMIN_CAPTCHA`（见 `lualib/admin/config.lua`）。
-- 登录图形验证码默认开启（`captcha.enabled=true`，默认旧版 `legacy=true` 风格）；`config/admin.json` 的 `captcha.{enabled,length,width,height,legacy}` 可调整，验证码图片由 `lualib/admin/zlib/png.lua` 生成，运行时需系统 `libz` 可用（lula 框架 `lualib/zlib` 加载）。验证码摘要复用现有 `lula_admin_login_challenge.lula_state_hash` 字段（`sha256(state:验证码)`），不新增表字段，无需 `./cli migrate`。
+- 登录图形验证码默认开启（`captcha.enabled=true`，默认旧版 `legacy=true` 风格）；`config/admin.json` 的 `captcha.{enabled,length,width,height,legacy}` 可调整，验证码图片由 `lualib/admin/zlib/png.lua` 生成，运行时需系统 `libz` 可用（lula 框架 `lualib/zlib` 加载）。验证码摘要复用现有 `lula_admin_login_challenge.lula_state_hash` 字段（`sha256(state:验证码)`），不新增表字段，无需 `./cli migrate`。主动刷新时登录页传旧 `nonce` 作废旧 challenge。
 
 ## 接口分段计时 (Server-Timing)
 

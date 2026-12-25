@@ -54,7 +54,7 @@ layui.use(['admin', 'popup'], function () {
 | --- | --- | --- |
 | `initStatus()` | — | `GET /init` → `{ initialized, init_token_configured }` |
 | `initAdmin(payload)` | `{ initToken, username, password }` | `POST /init`，初始化首个管理员账号（初始化的项目调用会返回 409） |
-| `loginInit()` | — | `GET /login-init` → `{ nonce, captcha_enabled, captcha?, captcha_length? }`（开启图形验证码时 `captcha` 为 `data:image/png;base64,...`），同时下发一次性登录绑定 Cookie |
+| `loginInit(prevNonce?)` | `prevNonce?`: 主动刷新验证码时的旧 nonce（服务端作废旧 challenge） | `GET /login-init`（旧 nonce 以 `?nonce=<旧nonce>` 传递）→ `{ nonce, captcha_enabled, captcha?, captcha_length? }`（开启图形验证码时 `captcha` 为 `data:image/png;base64,...`），同时下发一次性登录绑定 Cookie |
 | `login(payload)` | `{ username, password, nonce, captcha? }` | `POST /login`，成功后后端下发 HttpOnly 会话 Cookie；开启图形验证码时需传 `captcha` |
 | `logout()` | — | `POST /logout`，注销当前会话（失败也由调用方自行清理并跳转） |
 | `bootstrap()` | — | `GET /bootstrap` → `{ user, menus, site }` 首页初始化聚合数据（一次请求/一次认证；成功后同步缓存当前用户，供 `hasPerm` 使用） |
@@ -645,6 +645,8 @@ layui.use(['echarts'], function () {
 后端接口前缀 `/api/admin`，统一响应 `{ code, success, msg, data }`，除 `init`/`login-init`/`login`/`logout` 外均需登录，并按 RBAC 权限码校验（超管 `is_super=true` 直接放行，无权限返回 403）。失败响应可携带机器可读的 `data`（如登录 challenge 失效时 `data.reason = 'challenge_invalid'`、图形验证码失败时 `data.reason = 'captcha_invalid'`，登录页据此重新 `login-init` 刷新 nonce 与验证码）。
 
 **登录图形验证码**：默认开启（`config/admin.json` 的 `captcha.enabled`，或环境变量 `LULA_ADMIN_CAPTCHA=true/false`）；`GET /api/admin/login-init` 返回 `{ nonce, captcha_enabled, captcha, captcha_length }`，`captcha_enabled=false` 时不返回 `captcha` 且登录不要求该字段；开启时 `captcha` 为 `data:image/png;base64,...`，`POST /api/admin/login` 需携带 `captcha`。验证码与 challenge 一次性绑定（摘要复用现有 `lula_state_hash` 字段保存 `sha256(state:验证码)`，**不新增表字段、无需数据库迁移**；校验失败同样消费 challenge）；可选配置 `captcha.length`（1..8，默认 4）、`captcha.width`（40..512，默认 120）、`captcha.height`（20..256，默认 40）、`captcha.legacy`（默认 `true` 旧版风格，`false` 开启抗 OCR 强化）。验证码图片依赖运行时 `libz` 与 `admin.zlib.png`。
+
+**验证码刷新**：主动刷新验证码调用 `GET /api/admin/login-init?nonce=<旧nonce>`，服务端在生成新 challenge 成功后删除旧记录（删除失败只记日志，过期清理兜底）；登录页对用户手动点击刷新做 2 秒节流（时间戳写入 `sessionStorage`，页面刷新不会重置；冷却期内点击以 `popup.warning` 轻提示“验证码刷新过于频繁，请稍后再试”）。
 
 **约定**：查询接口一律 `GET`（筛选/分页走 query string），写操作统一 `POST` + JSON 请求体（与 `http/security.lua` 的 POST 来源校验 `X-Requested-With` / Origin 白名单一致）。列表接口返回 `{ list, total, page, limit }`。
 
