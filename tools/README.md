@@ -1,12 +1,12 @@
 # tools — 发布期前端 JS 压缩
 
-本目录是仅发布期使用的 Node 工具（Terser），不参与运行时；开发源码 `component/`、`admin/`、`view/` 等保持明文。
+本目录是仅发布期使用的 Node 工具（Terser），不参与运行时；开发源码 `web/component/`、`web/admin/`、`web/view/` 等保持明文。
 
 ## 用法
 
 ```bash
 # 1. 先把明文前端同步到 <runtime>/web（在 runtime 目录执行；<repo> 为本仓库根目录）
-cd <runtime> && ./cli web --src <repo>
+cd <runtime> && ./cli web --src <repo>/web
 
 # 2. 安装依赖并压缩 <runtime>/web
 cd <repo>/tools

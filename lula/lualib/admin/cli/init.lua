@@ -16,7 +16,7 @@ local M = {
   options = {
     { name = "runtime", type = "string", value = "DIR", desc = "运行目录 (lula 骨架; 也可用 LULA_ADMIN_RUNTIME)" },
     { name = "src", type = "string", value = "DIR", desc = "admin 源码根 (默认从 CLI 位置或 LULA_ADMIN_SRC 推断)" },
-    { name = "web", type = "string", value = "DIR", desc = "前端静态资源根目录 (默认自动探测)" },
+    { name = "web", type = "string", value = "DIR", desc = "前端静态资源根目录 (默认自动探测, 如 <repo>/web)" },
     { name = "link", type = "boolean", desc = "使用符号链接替代复制 (仅 POSIX)" },
     { name = "no-web", type = "boolean", desc = "跳过前端资源同步" },
   },

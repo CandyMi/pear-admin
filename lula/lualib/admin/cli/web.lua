@@ -1,6 +1,6 @@
 -- lula/lualib/admin/cli/web.lua — 子命令: 同步前端白名单资源到 runtime/web
 --
--- 白名单:
+-- 白名单 (源目录默认自动探测 <repo>/web, 也支持直接传入仓库根):
 --   文件: index.html, login.html, init.html
 --   目录: component/, admin/, view/, config/   (递归复制)
 -- 跳过 '.' 开头项; 缺失项跳过并打印提示; 不删除目标中已有的其他文件。
@@ -11,9 +11,9 @@ local Env = require "admin.cli.env"
 
 local M = {
   summary = "同步前端白名单资源到 runtime/web (index/login/init.html + component/admin/view/config)",
-  usage = "web [--src REPO] [--runtime DIR] [--dst DIR]",
+  usage = "web [--src DIR] [--runtime DIR] [--dst DIR]",
   options = {
-    { name = "src", type = "string", value = "DIR", desc = "前端静态资源根目录 (含 index.html 与 component/)" },
+    { name = "src", type = "string", value = "DIR", desc = "前端静态资源根目录 (默认 <repo>/web; 含 index.html 与 component/, 也可传仓库根)" },
     { name = "runtime", type = "string", value = "DIR", desc = "运行目录 (默认目标 <runtime>/web)" },
     { name = "dst", type = "string", value = "DIR", desc = "前端目标目录 (默认 <runtime>/web)" },
   },

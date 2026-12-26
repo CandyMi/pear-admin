@@ -5,7 +5,7 @@
 -- 标志文件:
 --   runtime 骨架: lualib/cccompatible.lua + scripts/
 --   admin 源码:   lualib/admin/init.lua + lualib/admin/cli.lua
---   前端源:       index.html + component/
+--   前端源:       index.html + component/ (目录本身或其 web/ 子目录, 仓库根 web/ 即前端源码根)
 -- 用法: local Env = require "admin.cli.env"; local runtime = Env.runtime(ctx, opts.runtime)
 
 local Path = require "admin.cli.path"
@@ -154,28 +154,61 @@ function Env.source(ctx, raw)
   return dir
 end
 
+---comment 在指定目录处解析前端源目录: 目录本身或 <dir>/web 为前端根 (index.html + component/)
+-- runtime 骨架目录 (含部署产物 web/) 不作为前端源码, 避免把 <runtime>/web 误当源目录。
+---@param dir string
+---@return string?
+local function web_source_at(dir)
+  if Env.is_runtime_skeleton(dir) then
+    return nil
+  end
+  if Env.is_web_source(dir) then
+    return dir
+  end
+  local nested = Path.join(dir, "web")
+  if Env.is_web_source(nested) then
+    return nested
+  end
+  return nil
+end
+
+---comment 由 start 逐级向上查找前端源目录 (目录本身或 web/ 子目录)
+---@param start string
+---@return string?
+local function find_up_web(start)
+  local dirs = upward(start)
+  for i = 1, #dirs do
+    local found = web_source_at(dirs[i])
+    if found then
+      return found
+    end
+  end
+  return nil
+end
+
 ---comment 定位前端静态资源源目录 (未找到返回 nil, 显式指定无效时报错)
+-- 支持显式传入前端根 (<repo>/web) 或包含 web/ 子目录的仓库根 (<repo>)。
 ---@param ctx table
 ---@param raw? string @--src/--web 参数
----@param source? string @admin 源码目录 (用于尝试其上级仓库根)
+---@param source? string @admin 源码目录 (用于尝试其上级仓库根 / 仓库 web/)
 ---@return string?
 function Env.web(ctx, raw, source)
   local explicit = explicit_or_nil(raw) or env_value(ctx, "LULA_ADMIN_WEB_SRC")
   if explicit then
     local dir = Path.abs(explicit, ctx.cwd)
-    if not Env.is_web_source(dir) then
-      error("不是有效的前端源目录 (需包含 index.html 与 component/): " .. dir, 0)
+    local found = web_source_at(dir)
+    if not found then
+      error("不是有效的前端源目录 (需包含 index.html 与 component/, 或为其 web/ 子目录): " .. dir, 0)
     end
-    return dir
+    return found
   end
   if source then
-    local parent = Path.dirname(source)
-    if Env.is_web_source(parent) then
-      return parent
+    local found = web_source_at(Path.dirname(source))
+    if found then
+      return found
     end
   end
-  return Env.find_up(ctx.cli_dir, Env.is_web_source)
-    or Env.find_up(ctx.cwd, Env.is_web_source)
+  return find_up_web(ctx.cli_dir) or find_up_web(ctx.cwd)
 end
 
 ---comment 前端同步目标目录 (默认 <runtime>/web; 支持 --dst 与 LULA_ADMIN_WEB_DST)

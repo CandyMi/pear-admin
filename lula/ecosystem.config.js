@@ -9,10 +9,10 @@ const path = require('path')
 // 运行配置: <runtime>/config/admin.json（不提交，包含 DB 凭据/初始化令牌；可用 LULA_ADMIN_* 环境变量覆盖）
 // 首次安装(仓库根执行, <repo> 为仓库根目录, 纯新骨架尚无 runtime/cli): ./bootstrap --runtime <runtime> (Windows: bootstrap.cmd)
 // 准备运行文件（在 runtime 目录执行；POSIX 用 ./cli，Windows 用 cli.cmd 或 lula.exe lualib\admin\cli.lua）:
-//   初始化(安装 admin 源码 + 配置示例 + 测试 + PM2 配置 + 前端): ./cli init --runtime . --src <repo>/lula --web <repo>
+//   初始化(安装 admin 源码 + 配置示例 + 测试 + PM2 配置 + 前端): ./cli init --runtime . --src <repo>/lula --web <repo>/web
 //   开发期链接(仅 POSIX): ./cli link --src <repo>/lula
 //   同步(白名单复制): ./cli sync --src <repo>/lula
-//   同步前端: ./cli web --src <repo>
+//   同步前端: ./cli web --src <repo>/web
 // 服务入口: lualib/admin/cli.lua run（等价 ./cli run）
 // 常用命令（在 runtime 目录执行）:
 //   pm2 start ecosystem.config.js

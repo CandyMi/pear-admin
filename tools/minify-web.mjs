@@ -50,7 +50,7 @@ function printHelp() {
   -h, --help    显示帮助
 
 说明: 需要先运行 ./cli web 生成最新明文发布文件; 压缩结果会原地覆盖 <runtime>/web。
-      重新运行 ./cli web 可恢复明文; 源码目录 (component/ 等) 不受影响。`);
+      重新运行 ./cli web 可恢复明文; 源码目录 (web/component/ 等) 不受影响。`);
 }
 
 async function walkJs(dir, out = []) {

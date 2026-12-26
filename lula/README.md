@@ -6,7 +6,7 @@ lula_admin 是基于 lula 框架的后台管理服务端业务模块（本目录
 
 - **lula 骨架**（框架提供）：`lula`（Windows 为 `lula.exe`）+ 同目录平台动态库 + 框架 `lualib/`、`scripts/`。来自 lula 仓库的构建产物（`cmake --build build` 后的 `build/`）或平台发布包。
 - **admin 业务源码**（本目录，唯一源码位置）：`lula/cli`、`lula/cli.cmd`（CLI 包装脚本）、`lula/lualib/admin/`（含 CLI 入口 `cli.lua` 与 `cli/` 子命令）、`lula/tests/`、`lula/config/admin.example.json`、`lula/sql/admin.sql`、`lula/sql/seed.sql`、`lula/sql/migrations/`、`lula/ecosystem.config.js`；仓库根 `bootstrap` / `bootstrap.cmd` 为首次安装引导脚本（不装入 runtime）。
-- **runtime**（任意路径、目录名任意，不入库）：骨架 + 安装进来的 `cli` / `cli.cmd`（CLI 包装脚本）、`lualib/admin`（含 CLI 入口）、配置示例、SQL 脚本与迁移、PM2 配置、回归测试 + 前端白名单 `web/` + 实际配置 `config/admin.json`。本地现有的 `app/` 只是某个 runtime 实例。
+- **runtime**（任意路径、目录名任意，不入库）：骨架 + 安装进来的 `cli` / `cli.cmd`（CLI 包装脚本）、`lualib/admin`（含 CLI 入口）、配置示例、SQL 脚本与迁移、PM2 配置、回归测试 + 前端白名单 `web/` + 实际配置 `config/admin.json`。本地现有的 `app/` 只是某个 runtime 实例。前端源码位于仓库根 `web/` 目录（入口 `web/index.html` 等），由 `web`/`init` 子命令同步到 runtime 的 `web/`。
 
 ## 目录结构
 
@@ -62,7 +62,7 @@ cd /d C:\work\repo
 bootstrap.cmd --runtime C:\srv\lula-admin
 ```
 
-`--src` / `--web` 默认取 `<repo>/lula` 与 `<repo>`，一般无需指定；也可显式传入 `--src DIR`、`--web DIR`、`--link`、`--no-web`（透传给 `init`）。`--runtime` 也可用环境变量 `LULA_ADMIN_RUNTIME`。
+`--src` / `--web` 默认取 `<repo>/lula` 与 `<repo>/web`，一般无需指定；也可显式传入 `--src DIR`、`--web DIR`、`--link`、`--no-web`（透传给 `init`）。`--web` 支持直接传前端目录 `<repo>/web` 或仓库根 `<repo>`。`--runtime` 也可用环境变量 `LULA_ADMIN_RUNTIME`。
 
 3. 创建 `config/admin.json`（可从 `config/admin.example.json` 复制，配置 DB 与 `init_token`）。
 4. 导入数据库基础表结构（只建库/建表，不写入种子数据）：
@@ -96,7 +96,7 @@ cd /srv/lula-admin
 
 - `init` 不会生成或复制 lula 框架骨架，也不会创建/覆盖 `config/admin.json`；重复执行是幂等的（同步安装 CLI 包装脚本 `cli` / `cli.cmd`、admin 源码、SQL 脚本（admin.sql / seed.sql / migrations）、PM2 配置与前端白名单，不触碰实际配置与 `web/` 中白名单外文件）。
 - 默认使用复制（跨平台）；`--link` 仅在 POSIX（macOS/Linux）下创建符号链接，`--no-web` 可跳过前端同步。
-- 若前端源目录不在自动探测范围内，使用 `--web <前端静态资源根目录>` 指定。
+- 若前端源目录不在自动探测范围内，使用 `--web <前端静态资源根目录>` 指定（通常为 `<repo>/web`，也可传仓库根 `<repo>`）。
 - **首次安装**：纯新骨架请先在仓库根执行 `./bootstrap --runtime <runtime>`（Windows：`bootstrap.cmd --runtime <runtime>`），它等价于用 runtime 宿主执行源码引导后的 `init`；安装完成后 runtime 内才有 `./cli`。
 - **CLI 包装脚本**：`lula/cli`（POSIX sh）与 `lula/cli.cmd`（Windows cmd）随 `sync`/`init`/`link` 复制到 `<runtime>/cli`、`<runtime>/cli.cmd`（`cli` 在 POSIX 保留可执行权限），内部转发到 `lualib/admin/cli.lua`（`cli` 通过脚本所在目录定位同目录的 `lula` 与 `lualib/admin/cli.lua`，不依赖 PATH/shebang）。在 runtime 目录内执行 `./cli <command> [options]`（Windows：`cli.cmd <command> [options]`）；等价直接调用 `./lula lualib/admin/cli.lua <command> [options]`。
 - **cwd 约束**：lula 宿主默认 `package.path` 相对 cwd（`scripts/?.lua`、`lualib/?.lua`），后端的默认配置路径 `config/admin.json` 与 `web_root: "./web"` 也相对 cwd 解析，因此运行 lula 时 cwd 必须是包含 `lualib/` 的骨架目录（推荐就是目标 runtime）。`test`、`run`、`sql`、`migrate` 与 `passwd` 必须在目标 runtime 目录内执行；`init`、`sync`、`link`、`web`、`doctor` 可用 `--runtime <dir>` 指向其他 runtime。初始化管理员时后端按 cwd 相对路径读取 `sql/seed.sql`，因此服务启动目录须为 runtime 根。
@@ -111,7 +111,7 @@ cd /srv/lula-admin
 | `init` | `init --runtime DIR [--src DIR] [--web DIR] [--link] [--no-web]` | 初始化 runtime：安装 admin 源码（含 CLI 入口 `lualib/admin/cli.lua`）+ CLI 包装脚本 `cli` / `cli.cmd` + 配置示例 + SQL 脚本（admin.sql / seed.sql / migrations）+ PM2 配置 + 回归测试 + 前端白名单资源（要求 runtime 已有 lula 骨架；纯新骨架首次安装请用仓库根 `bootstrap`） |
 | `sync` | `sync [--src DIR] [--runtime DIR]` | 白名单复制 admin 源码：`cli`、`cli.cmd`（runtime 根包装脚本）、`lualib/admin`（含 CLI 入口与 `cli/`）、`config/admin.example.json`、`sql/admin.sql`、`sql/seed.sql`、`sql/migrations/`、`ecosystem.config.js`、`tests/{admin_test,cli_test}.lua` |
 | `link` | `link [--src DIR] [--runtime DIR]` | 开发期符号链接 `lualib/admin`（仅 POSIX；`cli` / `cli.cmd` 包装脚本、配置示例、SQL 脚本、PM2 配置与测试仍按文件同步） |
-| `web` | `web [--src REPO] [--runtime DIR] [--dst DIR]` | 同步前端白名单（`index.html`、`login.html`、`init.html`、`component/`、`admin/`、`view/`、`config/`）到 `<runtime>/web` |
+| `web` | `web [--src DIR] [--runtime DIR] [--dst DIR]` | 同步前端白名单（`index.html`、`login.html`、`init.html`、`component/`、`admin/`、`view/`、`config/`）到 `<runtime>/web`；源目录默认自动探测 `<repo>/web`（也可传仓库根 `<repo>`） |
 | `sql` | `sql [--runtime DIR] [--file FILE]` | 使用 `config/admin.json` 的数据库配置导入 SQL（默认 `<runtime>/sql/admin.sql`），自动建库、建表（**不写入种子数据**；内置角色/权限/系统设置在 init.html 初始化管理员时由 `sql/seed.sql` 写入；无需 `mysql` 客户端；需在 runtime 目录内执行） |
 | `migrate` | `migrate [--runtime DIR] [--dir DIR] [--status] [--dry-run]` | 应用 `<runtime>/sql/migrations/*.sql` 增量迁移：按版本升序执行未应用脚本并记录到 `lula_admin_migration`（checksum 校验，已执行脚本被修改会报 drift 并停止）；`--status` 查看状态、`--dry-run` 预演；首次自动建迁移记录表；需在 runtime 目录内执行 |
 | `passwd` | `passwd <password>` | 离线生成用户密码哈希（不连数据库；按当前 `admin.auth.password` 配置生成 `pbkdf2$sha256$iter=120000$<salt_hex>$<hash_hex>`，stdout 仅输出一行哈希，供开发者手工写入 `lula_admin_user.password_hash` 或管理员重设密码；不传参数时从 stdin 读取，需在 runtime 目录内执行） |
@@ -121,7 +121,7 @@ cd /srv/lula-admin
 
 目录定位优先级（`--src`/`--runtime`/--web 之外）：
 
-- 显式参数 > 环境变量 > 按标志文件向上探测（runtime 骨架标志 `lualib/ccompatible.lua` + `scripts/`；admin 源码标志 `lualib/admin/init.lua` + `lualib/admin/cli.lua`；前端源标志 `index.html` + `component/`）。
+- 显式参数 > 环境变量 > 按标志文件向上探测（runtime 骨架标志 `lualib/ccompatible.lua` + `scripts/`；admin 源码标志 `lualib/admin/init.lua` + `lualib/admin/cli.lua`；前端源标志 `index.html` + `component/`，探测目录本身或其 `web/` 子目录，runtime 骨架目录跳过）。
 - 常用环境变量：`LULA_ADMIN_RUNTIME`（runtime 目录，兼容旧名 `LULA_ADMIN_APP_DIR`）、`LULA_ADMIN_SRC`（admin 源码根）、`LULA_ADMIN_WEB_SRC` / `LULA_ADMIN_WEB_DST`（前端同步源/目标）。Windows 可用 `set LULA_ADMIN_RUNTIME=...` / PowerShell `$env:LULA_ADMIN_RUNTIME=...`。
 - 其他运行配置环境变量：`LULA_ADMIN_CONFIG`、`LULA_ADMIN_HTTP_HOST/PORT`、`LULA_ADMIN_HTTP_TIMING`、`LULA_ADMIN_TIMING_ORIGINS`、`LULA_ADMIN_DB_*`、`LULA_ADMIN_SESSION_TTL`、`LULA_ADMIN_INIT_TOKEN`、`LULA_ADMIN_CORS_ORIGINS`、`LULA_ADMIN_CAPTCHA`（见 `lualib/admin/config.lua`）。
 - 登录图形验证码默认开启（`captcha.enabled=true`，默认旧版 `legacy=true` 风格）；`config/admin.json` 的 `captcha.{enabled,length,width,height,legacy}` 可调整，验证码图片由 `lualib/admin/zlib/png.lua` 生成，运行时需系统 `libz` 可用（lula 框架 `lualib/zlib` 加载）。验证码摘要复用现有 `lula_admin_login_challenge.lula_state_hash` 字段（`sha256(state:验证码)`），不新增表字段，无需 `./cli migrate`。主动刷新时登录页传旧 `nonce` 作废旧 challenge。
@@ -150,7 +150,7 @@ end)
 
 默认只允许同源访问。若前端部署在其它源（例如 `http://127.0.0.1:8000` 调 `http://127.0.0.1:8080`）：
 
-1. 前端 `config/pear.config.yml` / `config/pear.config.json` 设置 `api.base` 为后端地址：`http://127.0.0.1:8080/api/admin`。
+1. 前端 `web/config/pear.config.yml` / `web/config/pear.config.json` 设置 `api.base` 为后端地址：`http://127.0.0.1:8080/api/admin`。
 2. 后端 `<runtime>/config/admin.json` 增加 `cors.origins` 白名单（精确到 `scheme://host[:port]`，不含路径/末尾斜杠），或使用环境变量 `LULA_ADMIN_CORS_ORIGINS=http://127.0.0.1:8000,http://localhost:8000`：
 
 ```json

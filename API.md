@@ -1,6 +1,6 @@
 # API 文档
 
-Pear Admin 所有对外暴露的 Layui 模块（`component/pear/pear.js` 中通过 `extend()` 注册，`layui.use([...])` 加载后以 `layui.<模块名>` 访问）。
+Pear Admin 所有对外暴露的 Layui 模块（`web/component/pear/pear.js` 中通过 `extend()` 注册，`layui.use([...])` 加载后以 `layui.<模块名>` 访问）。
 
 ```js
 layui.use(['admin', 'popup'], function () {
@@ -11,34 +11,34 @@ layui.use(['admin', 'popup'], function () {
 
 | 模块 | 名称 | 说明 |
 | --- | --- | --- |
-| `component/pear/module/admin.js` | `admin` | 后台总控（配置、渲染、主题、注销、页面切换），实例同时挂载到 `window.PearAdmin` |
-| `component/pear/module/auth.js` | `auth` | 后台认证与同源请求公共接口（初始化/登录/登出/用户信息/菜单） |
-| `component/pear/module/menu.js` | `menu` | 侧边菜单 |
-| `component/pear/module/page.js` | `page` | 单页内容容器 |
-| `component/pear/module/tabPage.js` | `tabPage` | 多标签页内容容器 |
-| `component/pear/module/menuSearch.js` | `menuSearch` | 菜单搜索弹层 |
-| `component/pear/module/messageCenter.js` | `messageCenter` | 顶部消息中心 |
-| `component/pear/module/fullscreen.js` | `fullscreen` | 全屏控制 |
-| `component/pear/module/button.js` | `button` | 按钮 Loading |
-| `component/pear/module/tools.js` | `tools` | 工具函数 |
-| `component/pear/module/editor.js` | `editor` | 富文本编辑器（wangEditor 5 封装，含主题适配与 textarea 同步） |
-| `component/pear/module/qrcode.js` | `qrcode` | 二维码生成（Canvas 渲染、中心 logo、PNG 下载） |
-| `component/pear/module/notice.js` | `notice` | 轻量 Toast Notification 通知（堆叠、进度条、操作按钮、明暗主题适配） |
-| `component/pear/module/extends/popup.js` | `popup` | 轻提示（基于 `layer.msg`） |
-| `component/pear/module/extends/toast.js` | `toast` | iziToast 封装 |
-| `component/pear/module/extends/count.js` | `count` | 数字滚动动画 |
-| `component/pear/module/extends/nprogress.js` | `nprogress` | 顶部进度条（NProgress 0.2.0） |
-| `component/pear/module/extends/yaml.js` | `yaml` | YAML 解析/加载 |
-| `component/pear/module/extends/echarts.js` | `echarts` | ECharts（内注册了 `walden` 主题） |
-| `component/pear/module/extends/echartsTheme.js` | `echartsTheme` | `walden` 主题配置对象 |
-| `component/pear/module/extends/wangeditor.js` | `wangeditor` | wangEditor 5.1.23 富文本内核（UMD，仅末尾追加 Layui 注册） |
-| `component/pear/module/extends/qrcode.js` | `qrcodeCore` | qrcode-generator 2.0.4 二维码内核（UMD，仅末尾追加 Layui 注册） |
+| `web/component/pear/module/admin.js` | `admin` | 后台总控（配置、渲染、主题、注销、页面切换），实例同时挂载到 `window.PearAdmin` |
+| `web/component/pear/module/auth.js` | `auth` | 后台认证与同源请求公共接口（初始化/登录/登出/用户信息/菜单） |
+| `web/component/pear/module/menu.js` | `menu` | 侧边菜单 |
+| `web/component/pear/module/page.js` | `page` | 单页内容容器 |
+| `web/component/pear/module/tabPage.js` | `tabPage` | 多标签页内容容器 |
+| `web/component/pear/module/menuSearch.js` | `menuSearch` | 菜单搜索弹层 |
+| `web/component/pear/module/messageCenter.js` | `messageCenter` | 顶部消息中心 |
+| `web/component/pear/module/fullscreen.js` | `fullscreen` | 全屏控制 |
+| `web/component/pear/module/button.js` | `button` | 按钮 Loading |
+| `web/component/pear/module/tools.js` | `tools` | 工具函数 |
+| `web/component/pear/module/editor.js` | `editor` | 富文本编辑器（wangEditor 5 封装，含主题适配与 textarea 同步） |
+| `web/component/pear/module/qrcode.js` | `qrcode` | 二维码生成（Canvas 渲染、中心 logo、PNG 下载） |
+| `web/component/pear/module/notice.js` | `notice` | 轻量 Toast Notification 通知（堆叠、进度条、操作按钮、明暗主题适配） |
+| `web/component/pear/module/extends/popup.js` | `popup` | 轻提示（基于 `layer.msg`） |
+| `web/component/pear/module/extends/toast.js` | `toast` | iziToast 封装 |
+| `web/component/pear/module/extends/count.js` | `count` | 数字滚动动画 |
+| `web/component/pear/module/extends/nprogress.js` | `nprogress` | 顶部进度条（NProgress 0.2.0） |
+| `web/component/pear/module/extends/yaml.js` | `yaml` | YAML 解析/加载 |
+| `web/component/pear/module/extends/echarts.js` | `echarts` | ECharts（内注册了 `walden` 主题） |
+| `web/component/pear/module/extends/echartsTheme.js` | `echartsTheme` | `walden` 主题配置对象 |
+| `web/component/pear/module/extends/wangeditor.js` | `wangeditor` | wangEditor 5.1.23 富文本内核（UMD，仅末尾追加 Layui 注册） |
+| `web/component/pear/module/extends/qrcode.js` | `qrcodeCore` | qrcode-generator 2.0.4 二维码内核（UMD，仅末尾追加 Layui 注册） |
 
 ---
 
 ## auth
 
-后台认证与同源请求公共接口，单例，`layui.auth`。后端 API 默认前缀 `/api/admin`（可通过 `config/pear.config.yml` 的 `api.base` 配置，或调用 `setApiBase(base)` 覆盖），响应 `{ code, success, msg, data }`；除显式标记外，401 会清空标签缓存，弹出“登录已过期”提示窗（遮罩禁止当前页面操作，倒计时 3 秒）后跳转 `/login.html?redirect=<当前地址>`。跨源请求会自动携带 Cookie（`withCredentials: true`），后端需配置 CORS 与可信 Origin。
+后台认证与同源请求公共接口，单例，`layui.auth`。后端 API 默认前缀 `/api/admin`（可通过 `web/config/pear.config.yml` 的 `api.base` 配置，或调用 `setApiBase(base)` 覆盖），响应 `{ code, success, msg, data }`；除显式标记外，401 会清空标签缓存，弹出“登录已过期”提示窗（遮罩禁止当前页面操作，倒计时 3 秒）后跳转 `/login.html?redirect=<当前地址>`。跨源请求会自动携带 Cookie（`withCredentials: true`），后端需配置 CORS 与可信 Origin。
 
 ### 请求方法
 
@@ -149,7 +149,7 @@ admin.logout(function () {
 ### 配置对象主要字段（`pear.config.yml` / `.json`）
 
 - `logo`: `{ title, image }`
-- `menu`: `{ data, method, accordion, collapse, control, controlWidth, select, async }`（`data` 默认留空，`index.html` 通过 `auth.bootstrap()` 一次获取当前用户、菜单与站点信息后注入，`async: false`；菜单数据来自 `/api/admin/bootstrap`，等价于原来的 `/api/admin/menu`）
+- `menu`: `{ data, method, accordion, collapse, control, controlWidth, select, async }`（`data` 默认留空，`web/index.html` 通过 `auth.bootstrap()` 一次获取当前用户、菜单与站点信息后注入，`async: false`；菜单数据来自 `/api/admin/bootstrap`，等价于原来的 `/api/admin/menu`）
 - `tab`: `{ enable, keepState, session, preload, max, index: { id, href, title } }`
 - `theme`: `{ defaultColor, defaultMenu, defaultHeader, allowCustom, banner, dark }`（`defaultMenu` 支持 `dark-theme`/`light-theme`/`primary-theme`/`navy-theme`；`defaultHeader` 支持 `light-theme`/`dark-theme`/`auto-theme`/`side-theme`；夜间模式开启时暗色优先，菜单/顶栏统一暗色并使用白色文字/图标，`auto-theme` 品牌色顶栏保留；关闭夜间模式时菜单风格与顶栏风格按各自选择独立生效）
 - 主题/布局设置按登录用户隔离保存在浏览器 `localStorage`（键为 `lula-admin:theme:u<用户ID>:<key>`，例如 `theme-color`、`theme-menu`、`theme-header`、`theme-banner`、`dark`、`muilt-tab`、`control`、`footer`、`auto-head`、`theme-color-color`、`theme-color-second`）；注销后切换账号各自读取自己的设置，首次登录无记录时使用本配置默认值。旧的全局主题键不再读取
@@ -345,7 +345,7 @@ button.load({ elem: '.login', time: 1500, done: function () { /* ... */ } });
 
 ## editor
 
-富文本编辑器，基于 wangEditor 5 封装（内核 `component/pear/module/extends/wangeditor.js`，样式由 `component/pear/css/module/editor.css` 提供并已在 `pear.css` 引入）。浅色/暗色（`.pear-admin-dark`）变量已适配，暗色跟随后台“夜间模式”。
+富文本编辑器，基于 wangEditor 5 封装（内核 `web/component/pear/module/extends/wangeditor.js`，样式由 `web/component/pear/css/module/editor.css` 提供并已在 `pear.css` 引入）。浅色/暗色（`.pear-admin-dark`）变量已适配，暗色跟随后台“夜间模式”。
 
 ### `editor.render(options)`
 
@@ -398,13 +398,13 @@ layui.use(['editor'], function () {
 });
 ```
 
-示例页面：`view/component/editor.html`。
+示例页面：`web/view/component/editor.html`。
 
 ---
 
 ## qrcode
 
-二维码生成组件，基于 qrcode-generator 2.0.4 封装（内核 `component/pear/module/extends/qrcode.js`，样式由 `component/pear/css/module/qrcode.css` 提供并已在 `pear.css` 引入）。输出 Canvas 图片，始终保持白底黑码，暗色模式下同样可扫。
+二维码生成组件，基于 qrcode-generator 2.0.4 封装（内核 `web/component/pear/module/extends/qrcode.js`，样式由 `web/component/pear/css/module/qrcode.css` 提供并已在 `pear.css` 引入）。输出 Canvas 图片，始终保持白底黑码，暗色模式下同样可扫。
 
 ### `qrcode.render(options)`
 
@@ -454,7 +454,7 @@ layui.use(['qrcode'], function () {
 });
 ```
 
-示例页面：`view/component/qrcode.html`。
+示例页面：`web/view/component/qrcode.html`。
 
 ---
 
@@ -499,7 +499,7 @@ toast.info({ message: '提示内容', position: 'topCenter' });
 
 ## notice
 
-轻量级 Toast Notification 通知组件（单例对象，基于 layui `jquery` 模块封装，样式 `component/pear/css/module/notice.css` 已在 `pear.css` 引入）。默认右上角堆叠显示、3 秒自动关闭，支持进度条、悬停暂停、操作按钮与实例更新，明暗主题与移动端自适应。
+轻量级 Toast Notification 通知组件（单例对象，基于 layui `jquery` 模块封装，样式 `web/component/pear/css/module/notice.css` 已在 `pear.css` 引入）。默认右上角堆叠显示、3 秒自动关闭，支持进度条、悬停暂停、操作按钮与实例更新，明暗主题与移动端自适应。
 
 ### 便捷方法
 
@@ -567,7 +567,7 @@ layui.use(['notice'], function () {
 });
 ```
 
-示例页面：`view/component/notice.html`。
+示例页面：`web/view/component/notice.html`。
 
 ---
 
@@ -678,10 +678,10 @@ layui.use(['echarts'], function () {
 
 **危险操作**：除权限码外服务端强制校验 `is_super === true`；前端默认先确认操作选项，再弹出再次确认提示，确认后才提交请求；其中「清理过期会话与登录 Challenge」无附加选项，只需确认一次（请求体不需要 `confirm`/`password` 字段，保留天数等参数仍按需传递）；全部危险操作与设置修改写入 `lula_admin_operation_log` 操作审计日志。
 
-**系统设置边界**：`lula_admin_setting` 仅保存白名单运行时业务参数（站点名称：显示在后台顶栏/侧栏 logo 标题、浏览器标签与登录/初始化页顶部；站点公告：显示在所有登录用户首页顶部（管理员仪表盘与普通用户首页）；默认分页大小：用户/日志列表未显式传 `limit` 时作为默认 limit，前端列表初始分页大小同样读取该设置）；数据库连接、端口、CORS、`session_ttl`、`init_token` 等启动配置仍由 `config/admin.json` 或环境变量管理；`config/pear.config.yml` 界面配置不纳入数据库设置（站点名称优先于 `logo.title`，接口不可用时回退静态配置）。
+**系统设置边界**：`lula_admin_setting` 仅保存白名单运行时业务参数（站点名称：显示在后台顶栏/侧栏 logo 标题、浏览器标签与登录/初始化页顶部；站点公告：显示在所有登录用户首页顶部（管理员仪表盘与普通用户首页）；默认分页大小：用户/日志列表未显式传 `limit` 时作为默认 limit，前端列表初始分页大小同样读取该设置）；数据库连接、端口、CORS、`session_ttl`、`init_token` 等启动配置仍由 `config/admin.json` 或环境变量管理；`web/config/pear.config.yml` 界面配置不纳入数据库设置（站点名称优先于 `logo.title`，接口不可用时回退静态配置）。
 
 **数据库**：`lula/sql/admin.sql` 负责建库与基础表结构（含 `lula_admin_operation_log`、`lula_admin_setting` 等表，**不写入种子数据**）；内置角色/菜单权限/角色授权/系统设置种子定义在 `lula/sql/seed.sql`，由 `init.html` 完成管理员初始化（`POST /api/admin/init`）时在事务内执行并绑定超级管理员；已上线库的增量变更（新表/字段/菜单/权限/角色授权）放在 `lula/sql/migrations/<版本>_<描述>.sql`，用 `./cli migrate` 执行并记录到 `lula_admin_migration`（只增不改、按 `code` 幂等 Upsert，规范见 `lula/sql/migrations/README.md`）。角色 `code` 为稳定标识（如 `admin` / `operator`，创建后不可修改），仅用于 SQL 查找、迁移定位与审计展示，不参与权限判断。
 
 **菜单数据**：不再维护静态 `admin/data/menu.json`；菜单由 `GET /api/admin/menu` 按当前用户角色权限返回，首项固定为内置首页节点（`id=home`：具备 `dashboard:view` 的管理员指向 `view/dashboard/index.html`，其他用户指向 `view/dashboard/home.html`）；`admin/data/menu.json` 旧路径由服务端返回 403（防止未登录读取全量菜单）。`menu:home` 为内置必选权限：创建角色时自动绑定、分配角色权限时不可取消，权限管理页也不可编辑/删除。新增/调整业务菜单请在权限管理中维护，或写入 `lula/sql/seed.sql`（初始种子，仅初始化时执行）/ `lula/sql/migrations/`（增量）。
 
-**首页**：`config/pear.config.yml` / `.json` 的 `tab.index` 默认为 `home` / `view/dashboard/home.html`；`index.html` 读取后端固定首页节点后按其 `href/title` 打开首页（管理员为仪表盘 `view/dashboard/index.html`，普通用户为通用首页 `view/dashboard/home.html`），不再回退到第一个可见业务页面或 403。
+**首页**：`web/config/pear.config.yml` / `.json` 的 `tab.index` 默认为 `home` / `view/dashboard/home.html`；`web/index.html` 读取后端固定首页节点后按其 `href/title` 打开首页（管理员为仪表盘 `view/dashboard/index.html`，普通用户为通用首页 `view/dashboard/home.html`），不再回退到第一个可见业务页面或 403。

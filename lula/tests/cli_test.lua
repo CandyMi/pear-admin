@@ -249,21 +249,24 @@ do
   local root = Path.join(tmp, 'lula_admin_cli_env_' .. tostring(os.time()) .. '_' .. tostring({ }):match('0x%x+'))
   local rt = Path.join(root, 'my_runtime')
   local other_rt = Path.join(root, 'other_rt')
-  local src = Path.join(root, 'repo/lula')
-  local web = Path.join(root, 'repo')
+  local repo = Path.join(root, 'repo')
+  local src = Path.join(repo, 'lula')
+  local web = Path.join(repo, 'web')
   local empty = Path.join(root, 'empty')
 
   local ok, err = xpcall(function ()
-    -- runtime 骨架
+    -- runtime 骨架 (含已部署的前端产物 web/)
     write_file(Path.join(rt, 'lualib/cccompatible.lua'), '')
     Fs.mkdir_p(Path.join(rt, 'scripts'))
     write_file(Path.join(rt, 'lualib/admin/cli.lua'), '-- stub')
+    write_file(Path.join(rt, 'web/index.html'), '')
+    write_file(Path.join(rt, 'web/component/pear/pear.js'), '')
     write_file(Path.join(other_rt, 'lualib/cccompatible.lua'), '')
     Fs.mkdir_p(Path.join(other_rt, 'scripts'))
     -- admin 源码
     write_file(Path.join(src, 'lualib/admin/init.lua'), '')
     write_file(Path.join(src, 'lualib/admin/cli.lua'), '-- stub')
-    -- 前端源
+    -- 前端源 (仓库 web/ 子目录)
     write_file(Path.join(web, 'index.html'), '')
     write_file(Path.join(web, 'component/pear/pear.js'), '')
     Fs.mkdir_p(empty)
@@ -283,7 +286,8 @@ do
 
     eq(Env.is_runtime_skeleton(rt), true, 'env: runtime skeleton')
     eq(Env.is_admin_source(src), true, 'env: admin source')
-    eq(Env.is_web_source(web), true, 'env: web source')
+    eq(Env.is_web_source(web), true, 'env: web source (repo/web)')
+    eq(Env.is_web_source(repo), false, 'env: repo root is not web source')
 
     eq(Env.runtime(ctx()), rt, 'env: runtime from cli_dir')
     eq(Env.runtime(ctx({ env = { LULA_ADMIN_RUNTIME = other_rt } })), other_rt, 'env: runtime env override')
@@ -296,10 +300,13 @@ do
     eq(Env.source(ctx({ env = { LULA_ADMIN_SRC = src } })), src, 'env: source env override')
     check(not pcall(Env.source, ctx(), Path.join(root, 'missing')), 'env: invalid source rejected')
 
-    eq(Env.web(ctx({ cli_dir = Path.join(src, 'lualib/admin'), cwd = src }), nil, src), web, 'env: web from source parent')
+    eq(Env.web(ctx({ cli_dir = Path.join(src, 'lualib/admin'), cwd = src }), nil, src), web, 'env: web from source parent web/')
     eq(Env.web(ctx({ cli_dir = Path.join(src, 'lualib/admin'), cwd = src })), web, 'env: web from cli_dir up')
-    eq(Env.web(ctx({ cli_dir = root, cwd = src }), web), web, 'env: web explicit')
+    eq(Env.web(ctx({ cli_dir = root, cwd = src }), repo), web, 'env: web explicit repo root resolves to web/')
+    eq(Env.web(ctx({ cli_dir = root, cwd = root }), web), web, 'env: web explicit web dir')
+    eq(Env.web(ctx({ cwd = repo, env = { LULA_ADMIN_WEB_SRC = repo } })), web, 'env: web from env repo root')
     check(not pcall(Env.web, ctx(), Path.join(root, 'missing')), 'env: invalid web rejected')
+    check(Env.web(ctx({ cli_dir = Path.join(rt, 'lualib/admin'), cwd = rt })) == nil, 'env: runtime web not treated as source')
     check(Env.web(ctx({ cli_dir = rt, cwd = empty })) == nil, 'env: web not found returns nil')
 
     eq(Env.web_dst(ctx(), nil, rt), Path.join(rt, 'web'), 'env: web_dst default')

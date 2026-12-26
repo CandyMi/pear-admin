@@ -1,6 +1,6 @@
 # lula_admin
 
-基于 lula 框架的后台管理服务端。后端源码位于 `lula/`（`lualib/admin` 含 CLI 入口 `cli.lua` 与 `cli/` 子命令），运行时由 lula 骨架 + admin 业务文件 + 前端静态资源组成。完整说明见 [`lula/README.md`](lula/README.md)。
+基于 lula 框架的后台管理服务端。后端源码位于 `lula/`（`lualib/admin` 含 CLI 入口 `cli.lua` 与 `cli/` 子命令），前端源码位于 `web/`（同步到 runtime 的 `web/`），运行时由 lula 骨架 + admin 业务文件 + 前端静态资源组成。完整说明见 [`lula/README.md`](lula/README.md)。
 
 ## 目录结构
 
@@ -16,8 +16,9 @@
 │   ├── sql/migrations/             # 数据库增量迁移脚本（规范见其 README，由 migrate 执行）
 │   ├── ecosystem.config.js         # PM2 配置（同步到 runtime 根，按 runtime 解析路径）
 │   └── tests/                      # 回归测试（无需 MySQL）
-├── admin/ component/ view/ config/ # 前端静态资源
-├── index.html login.html init.html # 前端入口页面
+├── web/                            # 前端源码（唯一源码位置，同步到 runtime 的 web/）
+│   ├── admin/ component/ view/ config/ # 前端静态资源
+│   └── index.html login.html init.html # 前端入口页面
 └── tools/                          # 发布期前端 JS 压缩（可选）
 ```
 
@@ -86,7 +87,7 @@ cli.cmd run
 cd <runtime>
 ./cli sync --src <repo>/lula   # 同步 admin 源码（白名单复制）
 ./cli link --src <repo>/lula   # 开发期链接源码（仅 POSIX；Windows 用 sync）
-./cli web --src <repo>         # 同步前端静态资源到 web/
+./cli web --src <repo>/web     # 同步前端静态资源到 <runtime>/web（也可传仓库根 <repo>）
 ./cli sql                     # 导入 admin.sql（仅建库/建表结构，不写种子数据；使用 config/admin.json 的 db 配置）
 ./cli migrate                 # 应用 sql/migrations 增量迁移（初始化完成或已有库升级后按需执行）
 ./cli test                     # 回归测试（无需 MySQL）

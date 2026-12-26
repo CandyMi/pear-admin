@@ -5,13 +5,14 @@
 #   1) 定位 runtime 骨架与其中的 lula 宿主
 #   2) 切到 runtime 后, 用宿主执行源码里的 lula/lualib/admin/cli.lua init
 #   3) 安装完成后在 runtime 内使用 ./cli <command> (Windows: cli.cmd <command>)
+# 说明: 前端源码位于仓库 web/ 目录, 默认 --web 为 <repo>/web (也可传包含 web/ 的仓库根)
 # 用法: ./bootstrap --runtime <runtime> [--src <admin源码>] [--web <前端根>] [--link] [--no-web]
-# 默认: --src <repo>/lula, --web <repo>; --runtime 也可用环境变量 LULA_ADMIN_RUNTIME / LULA_ADMIN_APP_DIR
+# 默认: --src <repo>/lula, --web <repo>/web; --runtime 也可用环境变量 LULA_ADMIN_RUNTIME / LULA_ADMIN_APP_DIR
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 RT=""
 SRC="$HERE/lula"
-WEB="$HERE"
+WEB="$HERE/web"
 LINK=0
 NO_WEB=0
 
@@ -24,7 +25,7 @@ bootstrap — 首次安装 admin 到纯新 lula 骨架 (runtime)
 选项:
   --runtime DIR   目标 runtime 目录 (lula 骨架; 也可用 LULA_ADMIN_RUNTIME)
   --src DIR       admin 源码根 (默认 <repo>/lula)
-  --web DIR       前端静态资源根目录 (默认 <repo>)
+  --web DIR       前端静态资源根目录 (默认 <repo>/web; 也可传包含 web/ 的仓库根)
   --link          使用符号链接替代复制 (仅 POSIX; 传给 init)
   --no-web        跳过前端资源同步 (传给 init)
   -h, --help      显示帮助
@@ -96,8 +97,12 @@ fi
 if [ "$NO_WEB" = 0 ]; then
   WEB_RAW="$WEB"
   WEB=$(abs_dir "$WEB")
+  if [ -n "$WEB" ] && { [ ! -f "$WEB/index.html" ] || [ ! -d "$WEB/component" ]; } \
+    && [ -f "$WEB/web/index.html" ] && [ -d "$WEB/web/component" ]; then
+    WEB=$(abs_dir "$WEB/web")
+  fi
   if [ -z "$WEB" ] || [ ! -f "$WEB/index.html" ] || [ ! -d "$WEB/component" ]; then
-    echo "[lula_admin bootstrap] 不是有效的前端源目录 (需包含 index.html 与 component/): $WEB_RAW (可用 --web DIR 指定, 或 --no-web 跳过)" >&2
+    echo "[lula_admin bootstrap] 不是有效的前端源目录 (需包含 index.html 与 component/, 或为其 web/ 子目录): $WEB_RAW (可用 --web DIR 指定, 或 --no-web 跳过)" >&2
     exit 2
   fi
 fi
